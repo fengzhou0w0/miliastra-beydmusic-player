@@ -363,16 +363,16 @@
 
     src.onended = () => {
       if (myToken !== buildToken || currentSource !== src) return;
-      detachSourceNode();
-      stopProgressLoop();
-      isPlaying = false;
-      isPaused = false;
-      offsetSec = 0;
-      playingSegId = null;
-      b.setPlayerLocked(false);
-      b.setPlayerDisplay({ stateText: '播放完成', playing: false, curSec: 0, durSec: totalDur });
-      updatePlayingHighlights();
-      updateHeaderState();
+      // 固定列表循环：单片段播完切下一片段，拼好歌播完切下一首拼好歌
+      if (playMode === 'single') {
+        playAdjacentSegment(1);
+        return;
+      }
+      if (playMode === 'all') {
+        playAdjacentMashup(1);
+        return;
+      }
+      stopMashupPlay(true);
     };
 
     isPlaying = true;
@@ -464,16 +464,14 @@
     b.stopMainPlayback();
     releaseAllAudio();
 
-    seg.volume = b.getVolumePct();
-    seg.speed = b.getPlaybackRate();
-    saveMashups();
-
     const myToken = buildToken;
     playMode = 'single';
     isActiveSession = true;
     activeMashupTitle = '';
+    playingSegId = seg.id;
     const t = b.getTrackByWemId(seg.wemId);
-    b.setPlayerLocked(false);
+    // 试听原曲片段时也禁用播放模块的音量、倍速和循环模式（固定列表循环）
+    b.setPlayerLocked(true);
     b.setPlayerDisplay({
       title: t ? t.name : String(seg.wemId),
       stateText: '正在解码…',
@@ -482,6 +480,7 @@
       durSec: getSegPlayDur(seg),
       themeColor: '#5ec29d'
     });
+    updatePlayingHighlights();
     updateHeaderState();
 
     try {
@@ -500,7 +499,34 @@
     }
   }
 
-  async function playFullMashup() {
+  function playAdjacentSegment(step) {
+    const m = getActiveMashup();
+    if (!m || m.segments.length === 0) {
+      stopMashupPlay(true);
+      return;
+    }
+    const idx = m.segments.findIndex(s => s.id === playingSegId);
+    const len = m.segments.length;
+    const nextIdx = idx < 0 ? 0 : (idx + step + len) % len;
+    playSingleSegment(m.segments[nextIdx]);
+  }
+
+  function playAdjacentMashup(step) {
+    const playable = mashups.filter(m => m.segments && m.segments.length > 0);
+    if (playable.length === 0) {
+      stopMashupPlay(true);
+      return;
+    }
+    const idx = playable.findIndex(m => m.id === activeId);
+    const len = playable.length;
+    const nextIdx = idx < 0 ? 0 : (idx + step + len) % len;
+    const target = playable[nextIdx];
+    activeId = target.id;
+    renderAll();
+    playFullMashup(true);
+  }
+
+  async function playFullMashup(forceStart = false) {
     const b = bridge();
     const m = getActiveMashup();
     if (!b || !m || m.segments.length === 0) return;
@@ -508,7 +534,7 @@
       b.showToast('请先在顶部「选择原神目录」关联本地音频');
       return;
     }
-    if (isPlaying && playMode === 'all') {
+    if (!forceStart && isPlaying && playMode === 'all') {
       stopMashupPlay(true);
       return;
     }
@@ -840,8 +866,62 @@
       lEnd.textContent = '止';
       rEnd.append(lEnd, endInput, endSlider, rawDurEl);
 
+      // 片段独立音量与倍速滑条
+      const tuneRow = document.createElement('div');
+      tuneRow.className = 'seg-tune-row';
+
+      const volSlider = document.createElement('input');
+      volSlider.type = 'range';
+      volSlider.className = 'seg-slider';
+      volSlider.min = '0';
+      volSlider.max = '150';
+      volSlider.step = '1';
+      volSlider.value = String(seg.volume ?? 100);
+
+      const volVal = document.createElement('span');
+      volVal.className = 'seg-tune-val';
+      volVal.textContent = `${Math.round(seg.volume ?? 100)}%`;
+
+      const spdSlider = document.createElement('input');
+      spdSlider.type = 'range';
+      spdSlider.className = 'seg-slider';
+      spdSlider.min = '0.5';
+      spdSlider.max = '2';
+      spdSlider.step = '0.01';
+      spdSlider.value = Number(seg.speed ?? 1).toFixed(2);
+
+      const spdVal = document.createElement('span');
+      spdVal.className = 'seg-tune-val';
+      spdVal.textContent = `${Number(seg.speed ?? 1).toFixed(2)}×`;
+
+      volSlider.addEventListener('input', () => {
+        seg.volume = Number(volSlider.value);
+        volVal.textContent = `${Math.round(seg.volume)}%`;
+        metaPill.textContent = `${fmtTime(getSegPlayDur(seg))} · ${Math.round(seg.volume)}% · ${Number(seg.speed ?? 1).toFixed(2)}×`;
+        saveMashups();
+      });
+
+      spdSlider.addEventListener('input', () => {
+        seg.speed = Math.round(Number(spdSlider.value) * 100) / 100;
+        spdVal.textContent = `${seg.speed.toFixed(2)}×`;
+        metaPill.textContent = `${fmtTime(getSegPlayDur(seg))} · ${Math.round(seg.volume ?? 100)}% · ${seg.speed.toFixed(2)}×`;
+        saveMashups();
+        updateHeaderState();
+        renderPickerMenu();
+      });
+
+      const volField = document.createElement('label');
+      volField.className = 'seg-tune-field';
+      volField.append('音量', volSlider, volVal);
+
+      const spdField = document.createElement('label');
+      spdField.className = 'seg-tune-field';
+      spdField.append('倍速', spdSlider, spdVal);
+
+      tuneRow.append(volField, spdField);
+
       rangeGrid.append(rStart, rEnd);
-      card.append(top, rangeGrid);
+      card.append(top, rangeGrid, tuneRow);
       mashupSegmentsEl.appendChild(card);
     });
   }
@@ -949,13 +1029,28 @@
     renderAll();
   });
 
-  mashupPlayAllBtn.addEventListener('click', playFullMashup);
+  mashupPlayAllBtn.addEventListener('click', () => playFullMashup(false));
+
+  function stepAdjacent(step) {
+    if (!isActiveSession) return false;
+    if (playMode === 'single') {
+      playAdjacentSegment(step);
+      return true;
+    }
+    if (playMode === 'all') {
+      playAdjacentMashup(step);
+      return true;
+    }
+    return false;
+  }
 
   window.BeydMashup = {
     isOpen: () => isOpen,
     isPlaying: () => isPlaying,
     hasActiveSession: () => isActiveSession,
     togglePlayPause,
+    playPrev: () => stepAdjacent(-1),
+    playNext: () => stepAdjacent(1),
     onSeekInput,
     onSeekCommit,
     open: () => setOpen(true),

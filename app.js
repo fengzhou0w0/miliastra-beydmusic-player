@@ -1312,6 +1312,10 @@
   });
 
   prevBtn.addEventListener('click', () => {
+    if (window.BeydMashup && window.BeydMashup.hasActiveSession()) {
+      window.BeydMashup.playPrev();
+      return;
+    }
     if (filteredOrder.length === 0) return;
     const canPlay = playMode === 'cloud' ? true : dirLoaded;
     if (LOOP_MODES[loopModeIdx] === 'shuffle') {
@@ -1325,6 +1329,10 @@
   });
 
   nextBtn.addEventListener('click', () => {
+    if (window.BeydMashup && window.BeydMashup.hasActiveSession()) {
+      window.BeydMashup.playNext();
+      return;
+    }
     if (filteredOrder.length === 0) return;
     const canPlay = playMode === 'cloud' ? true : dirLoaded;
     if (LOOP_MODES[loopModeIdx] === 'shuffle') {
@@ -1537,9 +1545,18 @@
     renderList,
     renderMeta,
     setPlayerLocked: (locked) => {
-      volumeBar.disabled = Boolean(locked);
-      speedBar.disabled = Boolean(locked);
-      speedPresetBtn.disabled = Boolean(locked);
+      const flag = Boolean(locked);
+      volumeBar.disabled = flag;
+      speedBar.disabled = flag;
+      speedPresetBtn.disabled = flag;
+      loopBtn.disabled = flag;
+      if (flag) {
+        loopBtn.textContent = '列表循环↻';
+        loopBtn.title = '试听拼好歌/原曲片段时固定为列表循环';
+        loopBtn.classList.add('is-active');
+      } else {
+        applyLoopBtn();
+      }
     },
     setPlayerDisplay: ({ title, stateText, playing, curSec, durSec, themeColor }) => {
       if (title != null) playerTitle.textContent = title;

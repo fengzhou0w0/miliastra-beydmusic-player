@@ -558,7 +558,7 @@ button:disabled {
 /* Dual-column workspace */
 .workspace {
   display: grid;
-  grid-template-columns: minmax(0, 1.55fr) minmax(390px, 1fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 12px;
   flex: 1;
   min-height: 0;
@@ -1943,6 +1943,34 @@ button:disabled {
   color: var(--text-muted);
   font-family: "Cascadia Code", Consolas, monospace;
   white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.seg-tune-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+}
+
+.seg-tune-field {
+  flex: 1;
+  min-width: 150px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.seg-tune-val {
+  min-width: 38px;
+  font-size: 11.5px;
+  font-family: "Cascadia Code", Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-main);
+  text-align: right;
   flex-shrink: 0;
 }
 
