@@ -6,6 +6,7 @@
   const STORAGE_VOL_KEY = 'beydmusic_volume_v1';
   const STORAGE_LOOP_KEY = 'beydmusic_loop_v1';
   const STORAGE_MODE_KEY = 'beydmusic_playmode_v1';
+  const STORAGE_SPEED_KEY = 'beydmusic_speed_v1';
   const IDB_NAME = 'beydmusic_handles_db';
   const IDB_STORE = 'handles';
   const IDB_DIR_KEY = 'genshin_root_dir';
@@ -76,6 +77,10 @@
   const curTimeEl = document.getElementById('curTime');
   const durTimeEl = document.getElementById('durTime');
   const volumeBar = document.getElementById('volumeBar');
+  const volumeValEl = document.getElementById('volumeVal');
+  const speedBar = document.getElementById('speedBar');
+  const speedValEl = document.getElementById('speedVal');
+  const speedPresetBtn = document.getElementById('speedPresetBtn');
   const toastEl = document.getElementById('toast');
 
   // 持久化读写（收藏、音量、循环模式）
@@ -210,7 +215,17 @@
   let cloudAudio = new Audio();
   cloudAudio.preload = 'metadata';
   cloudAudio.referrerPolicy = 'no-referrer';
+  if ('preservesPitch' in cloudAudio) cloudAudio.preservesPitch = false;
   let cloudTrackDuration = 0;
+  let playbackRate = 1.0;
+  const SPEED_PRESETS = [0.5, 1.0, 1.5, 2.0];
+
+  try {
+    const ss = Number(localStorage.getItem(STORAGE_SPEED_KEY));
+    if (Number.isFinite(ss) && ss >= 0.5 && ss <= 2.0) {
+      playbackRate = Math.round(ss * 100) / 100;
+    }
+  } catch (_) {}
 
   try {
     const sm = localStorage.getItem(STORAGE_MODE_KEY);
@@ -232,12 +247,16 @@
   let schedulerTimer = null;
   let toastTimer = null;
 
-  // 读取偏好（音量、循环）
+  // 读取偏好（音量、循环、倍速）
   try {
     const sv = localStorage.getItem(STORAGE_VOL_KEY);
     if (sv !== null) volumeBar.value = String(Math.max(0, Math.min(100, Number(sv) || 85)));
   } catch (_) {}
+  volumeValEl.textContent = `${Math.round(Number(volumeBar.value))}%`;
   cloudAudio.volume = Number(volumeBar.value) / 100;
+  speedBar.value = playbackRate.toFixed(2);
+  speedValEl.textContent = `${playbackRate.toFixed(2)}×`;
+  cloudAudio.playbackRate = playbackRate;
   let loopModeIdx = 0;
   try {
     const sl = localStorage.getItem(STORAGE_LOOP_KEY);
@@ -638,7 +657,7 @@
       return Number.isFinite(cloudAudio.currentTime) ? cloudAudio.currentTime : 0;
     }
     if (!isPlaying || !audioCtx) return playbackStartSec;
-    return Math.max(0, Math.min(t.duration, playbackStartSec + (audioCtx.currentTime - playbackStartCtxTime)));
+    return Math.max(0, Math.min(t.duration, playbackStartSec + (audioCtx.currentTime - playbackStartCtxTime) * playbackRate));
   }
 
   function updatePlayBtnState() {
@@ -703,6 +722,7 @@
 
       const src = audioCtx.createBufferSource();
       src.buffer = audioBuf;
+      src.playbackRate.value = playbackRate;
       src.connect(gainNode);
       const startAt = Math.max(scheduledEndTime, audioCtx.currentTime + 0.02);
       src.start(startAt);
@@ -715,7 +735,7 @@
         }
       };
 
-      scheduledEndTime = startAt + audioBuf.duration;
+      scheduledEndTime = startAt + (audioBuf.duration / playbackRate);
       nextFrameIdx += framesToRead;
     }
 
@@ -748,6 +768,7 @@
     }
 
     cloudAudio.volume = Number(volumeBar.value) / 100;
+    cloudAudio.playbackRate = playbackRate;
     if (Number.isFinite(sec) && sec > 0) {
       try { cloudAudio.currentTime = sec; } catch (_) {}
     }
@@ -1298,9 +1319,38 @@
 
   volumeBar.addEventListener('input', () => {
     const vol = Number(volumeBar.value) / 100;
+    volumeValEl.textContent = `${Math.round(Number(volumeBar.value))}%`;
     if (gainNode) gainNode.gain.value = vol;
     cloudAudio.volume = vol;
     try { localStorage.setItem(STORAGE_VOL_KEY, volumeBar.value); } catch (_) {}
+  });
+
+  function applyPlaybackRate(rate, reanchorLocal) {
+    const clamped = Math.max(0.5, Math.min(2.0, Math.round(Number(rate) * 100) / 100));
+    const curPos = (isPlaying && playMode === 'local') ? getCurrentPlaySec() : null;
+    playbackRate = clamped;
+    speedBar.value = clamped.toFixed(2);
+    speedValEl.textContent = `${clamped.toFixed(2)}×`;
+    cloudAudio.playbackRate = clamped;
+    try { localStorage.setItem(STORAGE_SPEED_KEY, String(clamped)); } catch (_) {}
+    if (reanchorLocal && curPos !== null && isPlaying && playMode === 'local') {
+      startFromSec(curPos);
+    }
+  }
+
+  speedBar.addEventListener('input', () => {
+    applyPlaybackRate(speedBar.value, false);
+  });
+
+  speedBar.addEventListener('change', () => {
+    applyPlaybackRate(speedBar.value, true);
+  });
+
+  speedPresetBtn.addEventListener('click', () => {
+    const curIdx = SPEED_PRESETS.findIndex(p => Math.abs(p - playbackRate) < 0.01);
+    const nextRate = SPEED_PRESETS[(curIdx + 1) % SPEED_PRESETS.length];
+    applyPlaybackRate(nextRate, true);
+    showToast(`播放倍速：${nextRate.toFixed(2)}×`);
   });
 
   seekBar.addEventListener('input', () => {

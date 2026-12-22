@@ -110,6 +110,7 @@
               <div class="player-head-right">
                 <span id="playerState" class="player-state">未播放</span>
                 <button id="stopBtn" class="btn-stop" type="button" title="停止">⏹</button>
+                <button id="loopBtn" class="btn-loop" type="button" title="循环模式：列表循环">列表循环↻</button>
               </div>
             </div>
 
@@ -123,6 +124,7 @@
               <div class="volume-group">
                 <span class="vol-label" aria-hidden="true">🔊</span>
                 <input id="volumeBar" class="volume-bar" type="range" min="0" max="100" value="85" title="音量">
+                <span id="volumeVal" class="slider-val">85%</span>
               </div>
 
               <div class="transport-group">
@@ -131,8 +133,10 @@
                 <button id="nextBtn" class="btn-transport" type="button" title="下一首">⏭</button>
               </div>
 
-              <div class="footer-right">
-                <button id="loopBtn" class="btn-loop" type="button" title="循环模式：列表循环">↻</button>
+              <div class="speed-group">
+                <input id="speedBar" class="speed-bar" type="range" min="0.5" max="2" step="0.01" value="1" title="播放倍速 (0.50 ~ 2.00)">
+                <span id="speedVal" class="slider-val">1.00×</span>
+                <button id="speedPresetBtn" class="btn-speed-preset" type="button" title="按顺序切换倍速：0.5 / 1 / 1.5 / 2">倍速</button>
               </div>
             </div>
           </div>
