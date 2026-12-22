@@ -730,10 +730,17 @@ button:disabled {
 
 .tab-bar {
   display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 5px;
   min-width: 0;
   flex: 1;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.tab-bar::-webkit-scrollbar {
+  display: none;
 }
 
 .filter-anchor {
@@ -748,13 +755,13 @@ button:disabled {
 .filter-toggle-btn {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 6px 12px;
+  gap: 4px;
+  padding: 5px 9px;
   border-radius: var(--radius-sm);
   background: var(--bg-panel-elev);
   border: 1px solid var(--border-subtle);
   color: var(--accent-hover);
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 600;
   white-space: nowrap;
 }
@@ -903,14 +910,16 @@ button:disabled {
 .tab-btn {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 6px 12px;
+  gap: 4px;
+  padding: 5px 8px;
   border-radius: var(--radius-sm);
   background: var(--bg-panel-elev);
   border: 1px solid var(--border-neutral);
   color: var(--text-secondary);
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 500;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .tab-btn:hover {

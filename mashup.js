@@ -67,7 +67,7 @@
                   wemId: Number(s.wemId),
                   startSec: Math.max(0, Number(s.startSec) || 0),
                   endSec: Math.max(0, Number(s.endSec) || 0),
-                  volume: Number.isFinite(Number(s.volume)) ? Number(s.volume) : 100,
+                  volume: Number.isFinite(Number(s.volume)) ? Math.max(0, Math.min(100, Number(s.volume))) : 100,
                   speed: Number.isFinite(Number(s.speed)) ? Number(s.speed) : 1.0
                 }))
             : []
@@ -245,7 +245,7 @@
     const srcLen = exactEndSample - exactStartSample;
 
     const rate = Math.max(0.5, Math.min(2.0, Number(speed) || 1));
-    const gain = Math.max(0, Math.min(1.5, (Number(volumePct) ?? 100) / 100));
+    const gain = Math.max(0, Math.min(1.0, (Number(volumePct) ?? 100) / 100));
     const outLen = Math.max(1, Math.round(srcLen / rate));
 
     const outL = new Float32Array(outLen);
@@ -299,6 +299,7 @@
       newTimeline.push({
         segId: seg.id,
         name: t.name,
+        segIndex: i + 1,
         startOut,
         endOut,
         index: i + 1,
@@ -401,8 +402,10 @@
           themeColor: '#5ec29d'
         });
       } else {
+        const m = getActiveMashup();
+        const segIdx = m ? m.segments.findIndex(s => s.id === entry.segId) + 1 : entry.index;
         b.setPlayerDisplay({
-          title: entry.name,
+          title: `#${segIdx > 0 ? segIdx : entry.index} ${entry.name}`,
           stateText: isPlaying ? '片段试听' : '已暂停',
           playing: isPlaying,
           curSec: cur,
@@ -470,10 +473,12 @@
     activeMashupTitle = '';
     playingSegId = seg.id;
     const t = b.getTrackByWemId(seg.wemId);
+    const activeM = getActiveMashup();
+    const segNum = activeM ? activeM.segments.findIndex(s => s.id === seg.id) + 1 : 0;
     // 试听原曲片段时也禁用播放模块的音量、倍速和循环模式（固定列表循环）
     b.setPlayerLocked(true);
     b.setPlayerDisplay({
-      title: t ? t.name : String(seg.wemId),
+      title: `${segNum > 0 ? `#${segNum} ` : ''}${t ? t.name : String(seg.wemId)}`,
       stateText: '正在解码…',
       playing: false,
       curSec: 0,
@@ -874,13 +879,13 @@
       volSlider.type = 'range';
       volSlider.className = 'seg-slider';
       volSlider.min = '0';
-      volSlider.max = '150';
+      volSlider.max = '100';
       volSlider.step = '1';
-      volSlider.value = String(seg.volume ?? 100);
+      volSlider.value = String(Math.max(0, Math.min(100, Number(seg.volume ?? 100))));
 
       const volVal = document.createElement('span');
       volVal.className = 'seg-tune-val';
-      volVal.textContent = `${Math.round(seg.volume ?? 100)}%`;
+      volVal.textContent = `${Math.round(Math.max(0, Math.min(100, Number(seg.volume ?? 100))))}%`;
 
       const spdSlider = document.createElement('input');
       spdSlider.type = 'range';
@@ -894,29 +899,48 @@
       spdVal.className = 'seg-tune-val';
       spdVal.textContent = `${Number(seg.speed ?? 1).toFixed(2)}×`;
 
+      const spdPresetBtn = document.createElement('button');
+      spdPresetBtn.type = 'button';
+      spdPresetBtn.className = 'btn-speed-preset';
+      spdPresetBtn.title = '按顺序切换倍速：0.5 / 1 / 1.5 / 2';
+      spdPresetBtn.textContent = '倍速';
+
+      const SEG_SPEED_PRESETS = [0.5, 1.0, 1.5, 2.0];
+
+      function applySegSpeed(val) {
+        seg.speed = Math.max(0.5, Math.min(2.0, Math.round(Number(val) * 100) / 100));
+        spdSlider.value = seg.speed.toFixed(2);
+        spdVal.textContent = `${seg.speed.toFixed(2)}×`;
+        metaPill.textContent = `${fmtTime(getSegPlayDur(seg))} · ${Math.round(seg.volume ?? 100)}% · ${seg.speed.toFixed(2)}×`;
+        saveMashups();
+        updateHeaderState();
+        renderPickerMenu();
+      }
+
       volSlider.addEventListener('input', () => {
-        seg.volume = Number(volSlider.value);
+        seg.volume = Math.max(0, Math.min(100, Number(volSlider.value)));
         volVal.textContent = `${Math.round(seg.volume)}%`;
         metaPill.textContent = `${fmtTime(getSegPlayDur(seg))} · ${Math.round(seg.volume)}% · ${Number(seg.speed ?? 1).toFixed(2)}×`;
         saveMashups();
       });
 
       spdSlider.addEventListener('input', () => {
-        seg.speed = Math.round(Number(spdSlider.value) * 100) / 100;
-        spdVal.textContent = `${seg.speed.toFixed(2)}×`;
-        metaPill.textContent = `${fmtTime(getSegPlayDur(seg))} · ${Math.round(seg.volume ?? 100)}% · ${seg.speed.toFixed(2)}×`;
-        saveMashups();
-        updateHeaderState();
-        renderPickerMenu();
+        applySegSpeed(spdSlider.value);
+      });
+
+      spdPresetBtn.addEventListener('click', () => {
+        const curIdx = SEG_SPEED_PRESETS.findIndex(p => Math.abs(p - (Number(seg.speed) || 1)) < 0.01);
+        const nextRate = SEG_SPEED_PRESETS[(curIdx + 1) % SEG_SPEED_PRESETS.length];
+        applySegSpeed(nextRate);
       });
 
       const volField = document.createElement('label');
       volField.className = 'seg-tune-field';
       volField.append('音量', volSlider, volVal);
 
-      const spdField = document.createElement('label');
+      const spdField = document.createElement('div');
       spdField.className = 'seg-tune-field';
-      spdField.append('倍速', spdSlider, spdVal);
+      spdField.append('倍速', spdSlider, spdVal, spdPresetBtn);
 
       tuneRow.append(volField, spdField);
 
