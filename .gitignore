@@ -1,0 +1,13 @@
+# 维护与 AI 协作文档（含敏感上游引用，默认不推至公开仓库）
+AGENTS.md
+
+# 系统临时文件
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# 编辑器与临时缓存
+.vscode/
+.idea/
+*.tmp
+*.log
