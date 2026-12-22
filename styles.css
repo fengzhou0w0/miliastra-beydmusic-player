@@ -1235,15 +1235,15 @@ button:disabled {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
-  gap: 8px;
+  gap: 10px;
 }
 
 .volume-group {
   display: flex;
   align-items: center;
   gap: 6px;
-  justify-self: start;
   min-width: 0;
+  width: 100%;
 }
 
 .vol-label {
@@ -1254,24 +1254,27 @@ button:disabled {
 
 .volume-bar {
   height: 9px;
-  width: 72px;
-  min-width: 44px;
+  flex: 1;
+  min-width: 40px;
+  max-width: 110px;
 }
 
 .speed-group {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 6px;
-  justify-self: end;
   min-width: 0;
+  width: 100%;
 }
 
 .speed-bar {
   -webkit-appearance: none;
   appearance: none;
   height: 9px;
-  width: 76px;
-  min-width: 44px;
+  flex: 1;
+  min-width: 40px;
+  max-width: 110px;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.16);
   outline: none;
@@ -1294,14 +1297,14 @@ button:disabled {
   font-family: "Cascadia Code", Consolas, monospace;
   font-variant-numeric: tabular-nums;
   color: var(--text-secondary);
-  min-width: 36px;
+  min-width: 34px;
   text-align: right;
   flex-shrink: 0;
 }
 
 .btn-speed-preset {
   height: 26px;
-  padding: 0 8px;
+  padding: 0 7px;
   border-radius: 6px;
   font-size: 11.5px;
   font-weight: 600;
@@ -1318,18 +1321,35 @@ button:disabled {
   border-color: transparent;
 }
 
-@container (max-width: 520px) {
+.transport-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-self: center;
+}
+
+.btn-transport {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 19px;
+  line-height: 1;
+  color: var(--text-main);
+  background: rgba(15, 20, 30, 0.55);
+  border: 1.5px solid #e6c36e;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.25);
+}
+
+@container (max-width: 400px) {
   .player-footer {
-    grid-template-columns: 1fr auto;
+    grid-template-columns: 1fr 1fr;
     row-gap: 10px;
   }
   .transport-group {
     grid-column: 1 / -1;
     order: -1;
-  }
-  .volume-bar,
-  .speed-bar {
-    width: 86px;
   }
 }
 

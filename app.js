@@ -896,7 +896,7 @@
     filterBtnText.textContent = count > 0 ? `筛选 · ${count}` : '筛选';
     filterToggleBtn.classList.toggle('is-active', filterOpen || count > 0);
     resetFilterBtn.disabled = count === 0;
-    filterAnchor.hidden = activeTab !== 'all';
+    filterAnchor.hidden = false;
 
     const options = buildFilterOptions();
     filterGroupsEl.innerHTML = '';
@@ -1010,7 +1010,7 @@
     filteredOrder = list.map(t => t.wemId);
 
     renderTabs();
-    filterAnchor.hidden = activeTab !== 'all';
+    filterAnchor.hidden = false;
     trackListScroll.innerHTML = '';
 
     if (list.length === 0) {
@@ -1430,6 +1430,11 @@
 
   filterToggleBtn.addEventListener('click', (e) => {
     e.stopPropagation();
+    if (activeTab !== 'all') {
+      activeTab = 'all';
+      renderList();
+      renderFilterPanel();
+    }
     setFilterOpen(!filterOpen);
   });
 
