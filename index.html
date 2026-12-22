@@ -16,21 +16,22 @@
 
       <div class="header-actions">
         <span id="dirStatus" class="status-pill">未关联游戏目录</span>
+        <button id="modeToggleBtn" class="btn-mode" type="button">切换云端播放</button>
         <button id="restoreDirBtn" class="btn-ghost" type="button" hidden>恢复上次目录</button>
         <button id="pickDirBtn" class="btn-primary" type="button">选择原神目录</button>
         <div id="helpAnchor" class="help-anchor">
           <button id="helpToggleBtn" class="btn-ghost-blue" type="button" aria-expanded="false">使用教程</button>
           <div id="helpPopover" class="help-popover" hidden>
-            <div class="help-title">如何关联原神目录</div>
+            <div class="help-title">使用说明</div>
             <ol class="help-steps">
-              <li>点击 <strong>「选择原神目录」</strong> 按钮。</li>
-              <li>选中你电脑中的原神目录 <code>Genshin Impact Game</code>（或直接选其下级 <code>YuanShen_Data</code> / <code>BeyondUGC</code>）。</li>
-              <li>在浏览器弹窗中允许「查看文件」权限，即可实时播放全部 207 首曲目。</li>
+              <li><strong>本地播放（默认）：</strong>点击 <strong>「选择原神目录」</strong> 选中 <code>Genshin Impact Game</code>（或其下级 <code>YuanShen_Data</code> / <code>BeyondUGC</code>），允许读取权限即可零写盘实时播放全部 207 首。</li>
+              <li><strong>云端播放（免目录）：</strong>点击 <strong>「切换云端播放」</strong> 即可切换至网易云主题色，直接通过每首歌的网易云公开音源在线试听（时长自动适配云端原曲），再次点击可切回本地播放。</li>
+              <li><strong>高效找歌：</strong>支持按歌名、曲库 ID、Event 简码实时搜索（回车跳首项）；「全部音乐」内可按专辑、作曲、编曲、乐队多维筛选；点击星标收藏，底部支持列表/乱序/单曲/播完停止四种循环模式。</li>
             </ol>
             <div class="help-note">
               <div><strong>音频位置：</strong><code>...\Genshin Impact Game\YuanShen_Data\StreamingAssets\AudioAssets\BeyondUGC\</code></div>
-              <div><strong>隐私说明：</strong>纯浏览器内存按需读取解码，不会写入硬盘或上传任何音频文件。</div>
-              <div><strong>浏览器要求：</strong>请使用新版 Chrome 或 Edge；在线站点支持记住上次目录。</div>
+              <div><strong>隐私说明：</strong>本地模式纯内存按需读取解码，不写盘、不上传；云端模式仅向网易云请求公开音频流（若个别曲目加载失败，可点右侧「打开网易云发布页 ↗」前往收听）。</div>
+              <div><strong>浏览器要求：</strong>请使用新版 Chrome 或 Edge；在线站点支持记住上次目录与收藏。</div>
             </div>
           </div>
         </div>

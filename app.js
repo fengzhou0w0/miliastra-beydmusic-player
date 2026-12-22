@@ -5,6 +5,7 @@
   const STORAGE_FAV_KEY = 'beydmusic_favorites_v1';
   const STORAGE_VOL_KEY = 'beydmusic_volume_v1';
   const STORAGE_LOOP_KEY = 'beydmusic_loop_v1';
+  const STORAGE_MODE_KEY = 'beydmusic_playmode_v1';
   const IDB_NAME = 'beydmusic_handles_db';
   const IDB_STORE = 'handles';
   const IDB_DIR_KEY = 'genshin_root_dir';
@@ -43,6 +44,7 @@
 
   // DOM 引用
   const pickDirBtn = document.getElementById('pickDirBtn');
+  const modeToggleBtn = document.getElementById('modeToggleBtn');
   const restoreDirBtn = document.getElementById('restoreDirBtn');
   const helpAnchor = document.getElementById('helpAnchor');
   const helpToggleBtn = document.getElementById('helpToggleBtn');
@@ -204,6 +206,16 @@
   let selectedWemId = allTracks.length > 0 ? allTracks[0].wemId : null;
   let dirLoaded = false;
   let savedHandle = null;
+  let playMode = 'local'; // 'local' | 'cloud'
+  let cloudAudio = new Audio();
+  cloudAudio.preload = 'metadata';
+  cloudAudio.referrerPolicy = 'no-referrer';
+  let cloudTrackDuration = 0;
+
+  try {
+    const sm = localStorage.getItem(STORAGE_MODE_KEY);
+    if (sm === 'cloud' || sm === 'local') playMode = sm;
+  } catch (_) {}
 
   // 播放器状态
   let audioCtx = null;
@@ -225,6 +237,7 @@
     const sv = localStorage.getItem(STORAGE_VOL_KEY);
     if (sv !== null) volumeBar.value = String(Math.max(0, Math.min(100, Number(sv) || 85)));
   } catch (_) {}
+  cloudAudio.volume = Number(volumeBar.value) / 100;
   let loopModeIdx = 0;
   try {
     const sl = localStorage.getItem(STORAGE_LOOP_KEY);
@@ -293,6 +306,59 @@
 
   function getSelectedTrack() {
     return selectedWemId != null ? (trackByWemId.get(selectedWemId) || null) : null;
+  }
+
+  function getEffectiveDuration(t) {
+    if (!t) return 0;
+    if (playMode === 'cloud' && t.wemId === selectedWemId && Number.isFinite(cloudTrackDuration) && cloudTrackDuration > 0) {
+      return cloudTrackDuration;
+    }
+    return t.duration || 0;
+  }
+
+  function getCloudAudioUrl(t) {
+    if (!t || !t.songId) return '';
+    return `https://music.163.com/song/media/outer/url?id=${t.songId}.mp3`;
+  }
+
+  function applyPlayModeUi() {
+    const isCloud = playMode === 'cloud';
+    document.body.classList.toggle('is-cloud-mode', isCloud);
+    modeToggleBtn.textContent = isCloud ? '切换本地播放' : '切换云端播放';
+    // 使用教程按钮常驻显示
+    helpAnchor.hidden = false;
+
+    if (isCloud) {
+      dirStatus.textContent = '云端模式 · 网易云音源';
+      dirStatus.classList.remove('is-ready');
+      dirStatus.classList.add('is-cloud');
+      pickDirBtn.hidden = true;
+      restoreDirBtn.hidden = true;
+      resetDirBtn.hidden = true;
+    } else {
+      dirStatus.classList.remove('is-cloud');
+      pickDirBtn.hidden = false;
+      if (dirLoaded) {
+        const count = allTracks.filter(t => t.stream).length;
+        dirStatus.textContent = `已就绪 · ${count} 首`;
+        dirStatus.classList.add('is-ready');
+        restoreDirBtn.hidden = true;
+        resetDirBtn.hidden = false;
+        pickDirBtn.textContent = '更换目录';
+      } else if (savedHandle) {
+        dirStatus.textContent = `上次目录：${savedHandle.name}`;
+        dirStatus.classList.remove('is-ready');
+        restoreDirBtn.hidden = false;
+        resetDirBtn.hidden = false;
+        pickDirBtn.textContent = '选择原神目录';
+      } else {
+        dirStatus.textContent = '未关联游戏目录';
+        dirStatus.classList.remove('is-ready');
+        restoreDirBtn.hidden = true;
+        resetDirBtn.hidden = true;
+        pickDirBtn.textContent = '选择原神目录';
+      }
+    }
   }
 
   function setPlayerState(text, playingFlag) {
@@ -465,14 +531,10 @@
       await saveDirHandle(rootHandle);
     }
 
-    dirStatus.textContent = `已就绪 · ${totalMatched} 首`;
-    dirStatus.classList.add('is-ready');
-    restoreDirBtn.hidden = true;
-    helpAnchor.hidden = true;
-    setHelpOpen(false);
-    resetDirBtn.hidden = false;
-    pickDirBtn.textContent = '更换目录';
-    setPlayerState(isPlaying ? '播放中' : (isPaused ? '已暂停' : '已就绪'), isPlaying);
+    if (playMode === 'local') {
+      applyPlayModeUi();
+      setPlayerState(isPlaying ? '播放中' : (isPaused ? '已暂停' : '已就绪'), isPlaying);
+    }
     showToast(`已关联 ${pckFiles.length} 个包，共 ${totalMatched} 首音频`);
 
     renderList();
@@ -552,14 +614,19 @@
       try { src.disconnect(); } catch (_) {}
     }
     activeSources = [];
+    try {
+      cloudAudio.pause();
+    } catch (_) {}
     isPlaying = false;
     isPaused = false;
     if (resetPos) {
+      try { cloudAudio.currentTime = 0; } catch (_) {}
       nextFrameIdx = 0;
       playbackStartSec = 0;
       seekBar.value = '0';
       curTimeEl.textContent = '00:00';
-      setPlayerState(dirLoaded ? '已停止' : '未关联目录', false);
+      const readyText = playMode === 'cloud' ? '已停止' : (dirLoaded ? '已停止' : '未关联目录');
+      setPlayerState(readyText, false);
     }
     updatePlayBtnState();
   }
@@ -567,6 +634,9 @@
   function getCurrentPlaySec() {
     const t = getSelectedTrack();
     if (!t) return 0;
+    if (playMode === 'cloud') {
+      return Number.isFinite(cloudAudio.currentTime) ? cloudAudio.currentTime : 0;
+    }
     if (!isPlaying || !audioCtx) return playbackStartSec;
     return Math.max(0, Math.min(t.duration, playbackStartSec + (audioCtx.currentTime - playbackStartCtxTime)));
   }
@@ -587,7 +657,7 @@
   function handleTrackEnded() {
     const mode = LOOP_MODES[loopModeIdx];
     const t = getSelectedTrack();
-    if (mode === 'single' && t && t.stream) {
+    if (mode === 'single' && t && (playMode === 'cloud' ? Boolean(t.songId) : Boolean(t.stream))) {
       startFromSec(0);
       return;
     }
@@ -657,7 +727,53 @@
     schedulerTimer = setTimeout(() => scheduleNextChunk(session), 100);
   }
 
+  async function startCloudFromSec(sec) {
+    const t = getSelectedTrack();
+    if (!t) return;
+    const url = getCloudAudioUrl(t);
+    if (!url) {
+      setPlayerState('无云端音源', false);
+      showToast('该曲目暂无网易云链接');
+      return;
+    }
+
+    stopPlayback(false);
+    const sameSrc = cloudAudio.dataset.wemId === String(t.wemId) && cloudAudio.src;
+    if (!sameSrc) {
+      cloudTrackDuration = 0;
+      durTimeEl.textContent = fmtTime(t.duration);
+      cloudAudio.dataset.wemId = String(t.wemId);
+      cloudAudio.src = url;
+      cloudAudio.load();
+    }
+
+    cloudAudio.volume = Number(volumeBar.value) / 100;
+    if (Number.isFinite(sec) && sec > 0) {
+      try { cloudAudio.currentTime = sec; } catch (_) {}
+    }
+    seekBar.disabled = false;
+    setPlayerState('加载中…', false);
+
+    try {
+      await cloudAudio.play();
+      isPlaying = true;
+      isPaused = false;
+      updatePlayBtnState();
+      setPlayerState('播放中', true);
+    } catch (err) {
+      isPlaying = false;
+      isPaused = false;
+      updatePlayBtnState();
+      setPlayerState('加载失败', false);
+      showToast('云端音源无法播放，可点右侧「打开网易云发布页」试听');
+    }
+  }
+
   async function startFromSec(sec) {
+    if (playMode === 'cloud') {
+      await startCloudFromSec(sec);
+      return;
+    }
     const t = getSelectedTrack();
     if (!t) return;
     if (!t.stream) {
@@ -934,7 +1050,7 @@
       row.appendChild(metaInline);
 
       row.addEventListener('click', () => {
-        selectAndPlay(t.wemId, Boolean(t.stream));
+        selectAndPlay(t.wemId, playMode === 'cloud' ? Boolean(t.songId) : Boolean(t.stream));
       });
       trackListScroll.appendChild(row);
     }
@@ -957,17 +1073,18 @@
       neteaseBtn.hidden = true;
     }
 
+    const effDur = getEffectiveDuration(t);
     const fields = [
       { label: '歌曲名称', value: t.name, mono: false },
       { label: '曲库 ID', value: t.bgmId != null ? String(t.bgmId) : '—', mono: true },
       { label: '分类', value: t.category, mono: false },
-      { label: '时长', value: fmtTime(t.duration), mono: true },
+      { label: '时长', value: fmtTime(effDur), mono: true },
       { label: '排序号', value: t.order < 90000 ? `#${t.order}` : '—', mono: true },
       { label: '专辑', value: t.album || '—', mono: false },
       { label: '作曲', value: t.composer || '—', mono: false },
       { label: '编曲', value: t.arranger || '—', mono: false },
       { label: '乐队', value: t.orchestra || '—', mono: false },
-      { label: '音频格式', value: t.stream ? `0x8311 · ${t.stream.channels}ch · ${t.stream.sampleRate} Hz` : '0x8311 · 2ch · 48000 Hz', mono: true },
+      { label: '音频格式', value: playMode === 'cloud' ? '网易云公开云端音源 (MP3)' : (t.stream ? `0x8311 · ${t.stream.channels}ch · ${t.stream.sampleRate} Hz` : '0x8311 · 2ch · 48000 Hz'), mono: playMode !== 'cloud' },
       { label: '音乐包文件名', value: t.stream ? t.stream.fileName : '未关联游戏目录', mono: true }
     ];
 
@@ -1006,8 +1123,8 @@
       playerCard.style.setProperty('--theme-color', CAT_COLOR[t.categoryId] || '#d9b56c');
     }
     playerTitle.textContent = t.name;
-    durTimeEl.textContent = fmtTime(t.duration);
-    seekBar.disabled = !t.stream;
+    durTimeEl.textContent = fmtTime(effDur);
+    seekBar.disabled = playMode === 'cloud' ? !t.songId : !t.stream;
   }
 
   function highlightActiveRow() {
@@ -1023,6 +1140,7 @@
 
   function selectAndPlay(wemId, autoPlay) {
     selectedWemId = wemId;
+    cloudTrackDuration = 0;
     const row = highlightActiveRow();
     if (row) row.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     renderMeta();
@@ -1031,6 +1149,19 @@
       startFromSec(0);
     }
   }
+
+  modeToggleBtn.addEventListener('click', () => {
+    stopPlayback(true);
+    cloudTrackDuration = 0;
+    cloudAudio.dataset.wemId = '';
+    playMode = playMode === 'local' ? 'cloud' : 'local';
+    try { localStorage.setItem(STORAGE_MODE_KEY, playMode); } catch (_) {}
+    applyPlayModeUi();
+    renderList();
+    renderMeta();
+    setPlayerState(playMode === 'cloud' ? '云端就绪' : (dirLoaded ? '已就绪' : '未关联目录'), false);
+    showToast(playMode === 'cloud' ? '已切换至云端播放（网易云音源）' : '已切换至本地播放');
+  });
 
   // 事件绑定
   pickDirBtn.addEventListener('click', async () => {
@@ -1078,13 +1209,8 @@
     dirLoaded = false;
     savedHandle = null;
     await clearDirHandle();
-    dirStatus.textContent = '未关联游戏目录';
-    dirStatus.classList.remove('is-ready');
-    restoreDirBtn.hidden = true;
-    helpAnchor.hidden = false;
-    resetDirBtn.hidden = true;
-    pickDirBtn.textContent = '选择原神目录';
-    setPlayerState('未关联目录', false);
+    applyPlayModeUi();
+    setPlayerState(playMode === 'cloud' ? '云端就绪' : '未关联目录', false);
     renderList();
     renderMeta();
     showToast('已重置游戏目录');
@@ -1107,7 +1233,7 @@
   searchInput.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && filteredOrder.length > 0) {
       e.preventDefault();
-      selectAndPlay(filteredOrder[0], dirLoaded);
+      selectAndPlay(filteredOrder[0], playMode === 'cloud' ? true : dirLoaded);
     }
   });
 
@@ -1132,26 +1258,28 @@
 
   prevBtn.addEventListener('click', () => {
     if (filteredOrder.length === 0) return;
+    const canPlay = playMode === 'cloud' ? true : dirLoaded;
     if (LOOP_MODES[loopModeIdx] === 'shuffle') {
       const nextId = pickShuffleNextId();
-      if (nextId != null) selectAndPlay(nextId, dirLoaded);
+      if (nextId != null) selectAndPlay(nextId, canPlay);
       return;
     }
     const idx = filteredOrder.indexOf(selectedWemId);
     const prevIdx = idx <= 0 ? filteredOrder.length - 1 : idx - 1;
-    selectAndPlay(filteredOrder[prevIdx], dirLoaded);
+    selectAndPlay(filteredOrder[prevIdx], canPlay);
   });
 
   nextBtn.addEventListener('click', () => {
     if (filteredOrder.length === 0) return;
+    const canPlay = playMode === 'cloud' ? true : dirLoaded;
     if (LOOP_MODES[loopModeIdx] === 'shuffle') {
       const nextId = pickShuffleNextId();
-      if (nextId != null) selectAndPlay(nextId, dirLoaded);
+      if (nextId != null) selectAndPlay(nextId, canPlay);
       return;
     }
     const idx = filteredOrder.indexOf(selectedWemId);
     const nextIdx = (idx + 1) % filteredOrder.length;
-    selectAndPlay(filteredOrder[nextIdx], dirLoaded);
+    selectAndPlay(filteredOrder[nextIdx], canPlay);
   });
 
   function applyLoopBtn() {
@@ -1169,7 +1297,9 @@
   });
 
   volumeBar.addEventListener('input', () => {
-    if (gainNode) gainNode.gain.value = Number(volumeBar.value) / 100;
+    const vol = Number(volumeBar.value) / 100;
+    if (gainNode) gainNode.gain.value = vol;
+    cloudAudio.volume = vol;
     try { localStorage.setItem(STORAGE_VOL_KEY, volumeBar.value); } catch (_) {}
   });
 
@@ -1177,22 +1307,75 @@
     isSeeking = true;
     const t = getSelectedTrack();
     if (!t) return;
-    curTimeEl.textContent = fmtTime((Number(seekBar.value) / 1000) * t.duration);
+    curTimeEl.textContent = fmtTime((Number(seekBar.value) / 1000) * getEffectiveDuration(t));
   });
 
   seekBar.addEventListener('change', () => {
     isSeeking = false;
     const t = getSelectedTrack();
-    if (!t || !t.stream) return;
-    const target = (Number(seekBar.value) / 1000) * t.duration;
+    if (!t) return;
+    if (playMode === 'cloud' ? !t.songId : !t.stream) return;
+    const target = (Number(seekBar.value) / 1000) * getEffectiveDuration(t);
     if (isPlaying) {
       startFromSec(target);
     } else {
       playbackStartSec = target;
+      if (playMode === 'cloud') {
+        try { cloudAudio.currentTime = target; } catch (_) {}
+      }
       isPaused = true;
       curTimeEl.textContent = fmtTime(target);
       setPlayerState('已暂停', false);
     }
+  });
+
+  // 云端 <audio> 事件同步
+  function syncCloudDuration() {
+    if (playMode !== 'cloud') return;
+    if (Number.isFinite(cloudAudio.duration) && cloudAudio.duration > 0) {
+      cloudTrackDuration = cloudAudio.duration;
+      durTimeEl.textContent = fmtTime(cloudTrackDuration);
+      const t = getSelectedTrack();
+      if (t) {
+        const durRow = Array.from(metaFields.querySelectorAll('.meta-row'))
+          .find(r => r.querySelector('.meta-label')?.textContent === '时长');
+        if (durRow) {
+          const valEl = durRow.querySelector('.meta-value');
+          if (valEl) valEl.textContent = fmtTime(cloudTrackDuration);
+        }
+      }
+    }
+  }
+  cloudAudio.addEventListener('loadedmetadata', syncCloudDuration);
+  cloudAudio.addEventListener('durationchange', syncCloudDuration);
+  cloudAudio.addEventListener('timeupdate', () => {
+    if (playMode !== 'cloud' || isSeeking) return;
+    const cur = cloudAudio.currentTime || 0;
+    const dur = cloudTrackDuration || getEffectiveDuration(getSelectedTrack());
+    curTimeEl.textContent = fmtTime(cur);
+    if (dur > 0) seekBar.value = String(Math.round((cur / dur) * 1000));
+  });
+  cloudAudio.addEventListener('waiting', () => {
+    if (playMode === 'cloud' && isPlaying) setPlayerState('缓冲中…', false);
+  });
+  cloudAudio.addEventListener('playing', () => {
+    if (playMode === 'cloud') {
+      isPlaying = true;
+      isPaused = false;
+      updatePlayBtnState();
+      setPlayerState('播放中', true);
+    }
+  });
+  cloudAudio.addEventListener('ended', () => {
+    if (playMode === 'cloud') handleTrackEnded();
+  });
+  cloudAudio.addEventListener('error', () => {
+    if (playMode !== 'cloud' || !isPlaying) return;
+    isPlaying = false;
+    isPaused = false;
+    updatePlayBtnState();
+    setPlayerState('加载失败', false);
+    showToast('云端音源加载失败，可点右侧「打开网易云发布页」试听');
   });
 
   filterToggleBtn.addEventListener('click', (e) => {
@@ -1227,9 +1410,10 @@
 
   // 初始化
   applyLoopBtn();
+  applyPlayModeUi();
   renderFilterPanel();
   renderList();
   renderMeta();
-  setPlayerState('未关联目录', false);
+  setPlayerState(playMode === 'cloud' ? '云端就绪' : '未关联目录', false);
   tryRestoreSavedDir();
 })();
