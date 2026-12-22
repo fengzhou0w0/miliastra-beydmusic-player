@@ -8,15 +8,47 @@
 </head>
 <body>
   <div class="app-shell">
-    <main class="workspace">
-      <!-- 左栏：标题 + 搜索 + 标签页 + 歌曲列表 -->
-      <section class="panel list-panel" aria-label="千星奇域背景音乐播放站">
-        <div class="panel-header list-header">
-          <div class="brand">
-            <div class="brand-mark" aria-hidden="true">✦</div>
-            <h1 class="panel-title brand-title">千星奇域背景音乐播放站</h1>
-          </div>
+    <header class="app-header">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">✦</div>
+        <h1 class="brand-title">千星奇域背景音乐播放站</h1>
+      </div>
 
+      <div class="header-actions">
+        <span id="dirStatus" class="status-pill">未关联游戏目录</span>
+        <button id="restoreDirBtn" class="btn-ghost" type="button" hidden>恢复上次目录</button>
+        <button id="pickDirBtn" class="btn-primary" type="button">选择原神目录</button>
+        <div id="helpAnchor" class="help-anchor">
+          <button id="helpToggleBtn" class="btn-ghost-blue" type="button" aria-expanded="false">使用教程</button>
+          <div id="helpPopover" class="help-popover" hidden>
+            <div class="help-title">如何关联原神目录</div>
+            <ol class="help-steps">
+              <li>点击 <strong>「选择原神目录」</strong> 按钮。</li>
+              <li>选中你电脑中的原神目录 <code>Genshin Impact Game</code>（或直接选其下级 <code>YuanShen_Data</code> / <code>BeyondUGC</code>）。</li>
+              <li>在浏览器弹窗中允许「查看文件」权限，即可实时播放全部 207 首曲目。</li>
+            </ol>
+            <div class="help-note">
+              <div><strong>音频位置：</strong><code>...\Genshin Impact Game\YuanShen_Data\StreamingAssets\AudioAssets\BeyondUGC\</code></div>
+              <div><strong>隐私说明：</strong>纯浏览器内存按需读取解码，不会写入硬盘或上传任何音频文件。</div>
+              <div><strong>浏览器要求：</strong>请使用新版 Chrome 或 Edge；在线站点支持记住上次目录。</div>
+            </div>
+          </div>
+        </div>
+        <button id="resetDirBtn" class="btn-ghost-danger" type="button" hidden>重置目录</button>
+        <a
+          class="btn-github"
+          href="https://github.com/fengzhou0w0/miliastra-beydmusic-player"
+          target="_blank"
+          rel="noopener noreferrer"
+          title="查看 GitHub 仓库"
+        >GitHub ↗</a>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <!-- 左栏：搜索 + 标签页 + 歌曲列表 -->
+      <section class="panel list-panel" aria-label="歌曲列表">
+        <div class="panel-header list-header">
           <div class="search-box">
             <input
               id="searchInput"
@@ -53,32 +85,10 @@
         </div>
       </section>
 
-      <!-- 右栏：歌曲信息 + 目录控制 + 实时播放器 -->
+      <!-- 右栏：歌曲信息 + 实时播放器 -->
       <aside class="panel meta-panel" aria-label="歌曲信息">
         <div class="panel-header meta-header">
           <h2 class="panel-title">歌曲信息</h2>
-          <div class="header-actions">
-            <span id="dirStatus" class="status-pill">未关联游戏目录</span>
-            <button id="restoreDirBtn" class="btn-ghost" type="button" hidden>恢复上次目录</button>
-            <button id="pickDirBtn" class="btn-primary" type="button">选择原神目录</button>
-            <div id="helpAnchor" class="help-anchor">
-              <button id="helpToggleBtn" class="btn-ghost-blue" type="button" aria-expanded="false">使用教程</button>
-              <div id="helpPopover" class="help-popover" hidden>
-                <div class="help-title">如何关联原神目录</div>
-                <ol class="help-steps">
-                  <li>点击左侧 <strong>「选择原神目录」</strong> 按钮。</li>
-                  <li>选中你电脑中的原神目录 <code>Genshin Impact Game</code>（或直接选其下级 <code>YuanShen_Data</code> / <code>BeyondUGC</code>）。</li>
-                  <li>在浏览器弹窗中允许「查看文件」权限，即可实时播放全部 207 首曲目。</li>
-                </ol>
-                <div class="help-note">
-                  <div><strong>音频位置：</strong><code>...\Genshin Impact Game\YuanShen_Data\StreamingAssets\AudioAssets\BeyondUGC\</code></div>
-                  <div><strong>隐私说明：</strong>纯浏览器内存按需读取解码，不会写入硬盘或上传任何音频文件。</div>
-                  <div><strong>浏览器要求：</strong>请使用新版 Chrome 或 Edge；部署为 HTTPS 在线站点时可记住上次目录。</div>
-                </div>
-              </div>
-            </div>
-            <button id="resetDirBtn" class="btn-ghost-danger" type="button" hidden>重置目录</button>
-          </div>
         </div>
 
         <div class="panel-body meta-body">
