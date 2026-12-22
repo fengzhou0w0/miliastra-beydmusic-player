@@ -1040,23 +1040,36 @@
       row.dataset.wemId = String(t.wemId);
       row.style.setProperty('--row-color', catColor);
 
+      const inMashup = Boolean(window.BeydMashup && window.BeydMashup.isOpen());
       const favBtn = document.createElement('button');
       favBtn.type = 'button';
-      favBtn.className = 'fav-btn' + (isFav ? ' is-fav' : '');
-      favBtn.title = isFav ? '取消收藏' : '收藏这首音乐';
-      favBtn.textContent = isFav ? '★' : '☆';
-      favBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        if (favorites.has(t.wemId)) {
-          favorites.delete(t.wemId);
-          showToast(`已取消收藏：${t.name}`);
-        } else {
-          favorites.add(t.wemId);
-          showToast(`已收藏：${t.name}`);
-        }
-        saveFavorites();
-        renderList();
-      });
+      if (inMashup) {
+        favBtn.className = 'fav-btn is-add';
+        favBtn.title = '添加到当前拼好歌';
+        favBtn.textContent = '+';
+        favBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (window.BeydMashup && window.BeydMashup.addSegment) {
+            window.BeydMashup.addSegment(t);
+          }
+        });
+      } else {
+        favBtn.className = 'fav-btn' + (isFav ? ' is-fav' : '');
+        favBtn.title = isFav ? '取消收藏' : '收藏这首音乐';
+        favBtn.textContent = isFav ? '★' : '☆';
+        favBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (favorites.has(t.wemId)) {
+            favorites.delete(t.wemId);
+            showToast(`已取消收藏：${t.name}`);
+          } else {
+            favorites.add(t.wemId);
+            showToast(`已收藏：${t.name}`);
+          }
+          saveFavorites();
+          renderList();
+        });
+      }
 
       const idText = t.bgmId != null ? String(t.bgmId) : String(t.wemId);
       const orderText = t.order < 90000 ? `#${t.order}` : '—';
@@ -1169,6 +1182,9 @@
   }
 
   function selectAndPlay(wemId, autoPlay) {
+    if (window.BeydMashup && window.BeydMashup.stopIfPlaying) {
+      window.BeydMashup.stopIfPlaying();
+    }
     selectedWemId = wemId;
     cloudTrackDuration = 0;
     const row = highlightActiveRow();
@@ -1268,6 +1284,10 @@
   });
 
   playPauseBtn.addEventListener('click', () => {
+    if (window.BeydMashup && window.BeydMashup.isPlaying()) {
+      window.BeydMashup.stop();
+      return;
+    }
     const t = getSelectedTrack();
     if (!t) return;
     if (isPlaying) {
@@ -1283,6 +1303,10 @@
   });
 
   stopBtn.addEventListener('click', () => {
+    if (window.BeydMashup && window.BeydMashup.isPlaying()) {
+      window.BeydMashup.stop();
+      return;
+    }
     stopPlayback(true);
   });
 
@@ -1472,15 +1496,44 @@
     if (helpOpen) setHelpOpen(false);
   });
 
-  // 向「拼好歌」工作台暴露最小桥接接口
+  // 向「拼好歌」工作台暴露桥接接口
   window.BeydPlayerBridge = {
     getAllTracks: () => allTracks,
     getTrackByWemId: (id) => trackByWemId.get(Number(id)) || null,
     isDirLoaded: () => dirLoaded,
     getPlayMode: () => playMode,
+    getVolumePct: () => Math.round(Number(volumeBar.value)),
+    getPlaybackRate: () => playbackRate,
     decodeChannelFrame,
     ensureAudioCtx,
     stopMainPlayback: () => stopPlayback(false),
+    renderList,
+    renderMeta,
+    setPlayerLocked: (locked) => {
+      volumeBar.disabled = Boolean(locked);
+      speedBar.disabled = Boolean(locked);
+      speedPresetBtn.disabled = Boolean(locked);
+    },
+    setPlayerDisplay: ({ title, stateText, playing, curSec, durSec, themeColor }) => {
+      if (title != null) playerTitle.textContent = title;
+      if (stateText != null) setPlayerState(stateText, playing);
+      if (playing != null) {
+        playPauseBtn.textContent = playing ? '⏸' : '▶';
+        playPauseBtn.title = playing ? '暂停' : '播放';
+      }
+      if (durSec != null) durTimeEl.textContent = fmtTime(durSec);
+      if (curSec != null) {
+        curTimeEl.textContent = fmtTime(curSec);
+        if (durSec && durSec > 0) {
+          seekBar.value = String(Math.round(Math.min(1, curSec / durSec) * 1000));
+        } else {
+          seekBar.value = '0';
+        }
+      }
+      if (themeColor && playerCard) {
+        playerCard.style.setProperty('--theme-color', themeColor);
+      }
+    },
     showToast,
     fmtTime,
     onDirChanged: () => {

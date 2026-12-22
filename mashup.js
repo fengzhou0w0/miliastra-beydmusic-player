@@ -4,31 +4,34 @@
   const STORAGE_MASHUPS_KEY = 'beydmusic_mashups_v1';
   const CHUNK_FRAMES = 375;
 
-  const mainWorkspace = document.querySelector('main.workspace');
-  const mashupWorkspace = document.getElementById('mashupWorkspace');
   const mashupToggleBtn = document.getElementById('mashupToggleBtn');
+  const metaHeader = document.getElementById('metaHeader');
+  const metaFields = document.getElementById('metaFields');
+  const mashupHeader = document.getElementById('mashupHeader');
+  const mashupPanel = document.getElementById('mashupPanel');
+
+  const mashupPickerBtn = document.getElementById('mashupPickerBtn');
+  const mashupPickerLabel = document.getElementById('mashupPickerLabel');
+  const mashupPickerMenu = document.getElementById('mashupPickerMenu');
+  const mashupPickerList = document.getElementById('mashupPickerList');
   const mashupNewBtn = document.getElementById('mashupNewBtn');
-  const mashupListEl = document.getElementById('mashupList');
-  const mashupEditorTitle = document.getElementById('mashupEditorTitle');
-  const mashupTotalDur = document.getElementById('mashupTotalDur');
-  const mashupRenameBtn = document.getElementById('mashupRenameBtn');
   const mashupPlayAllBtn = document.getElementById('mashupPlayAllBtn');
-  const mashupStopBtn = document.getElementById('mashupStopBtn');
+
+  const mashupNameInput = document.getElementById('mashupNameInput');
+  const mashupTotalDur = document.getElementById('mashupTotalDur');
+  const mashupDelBtn = document.getElementById('mashupDelBtn');
   const mashupSegmentsEl = document.getElementById('mashupSegments');
-  const mashupAddSegBtn = document.getElementById('mashupAddSegBtn');
-  const mashupPlayStatus = document.getElementById('mashupPlayStatus');
-  const mashupProgressFill = document.getElementById('mashupProgressFill');
-  const mashupTimeText = document.getElementById('mashupTimeText');
 
   const bridge = () => window.BeydPlayerBridge;
 
   let isOpen = false;
+  let pickerOpen = false;
   let mashups = loadMashups();
   let activeId = mashups.length > 0 ? mashups[0].id : null;
 
-  // 试听播放状态
+  // 播放状态
   let sessionId = 0;
-  let isPlaying = false;
+  let playing = false;
   let playMode = 'none'; // 'none' | 'single' | 'all'
   let playingSegId = null;
   let activeSources = [];
@@ -100,6 +103,13 @@
     return Math.round(val * 100) / 100;
   }
 
+  function escapeHtml(s) {
+    return String(s ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+  }
+
   function getActiveMashup() {
     return mashups.find(m => m.id === activeId) || null;
   }
@@ -124,7 +134,13 @@
     return m.segments.reduce((acc, s) => acc + getSegPlayDur(s), 0);
   }
 
-  function stopMashupPlay(resetUi = true) {
+  function setPickerOpen(open) {
+    pickerOpen = Boolean(open);
+    mashupPickerMenu.hidden = !pickerOpen;
+    mashupPickerBtn.setAttribute('aria-expanded', String(pickerOpen));
+  }
+
+  function stopMashupPlay(resetPlayerUi = true) {
     sessionId++;
     if (schedulerTimer) { clearTimeout(schedulerTimer); schedulerTimer = null; }
     if (progressTimer) { clearInterval(progressTimer); progressTimer = null; }
@@ -137,33 +153,40 @@
       try { segGainNode.disconnect(); } catch (_) {}
       segGainNode = null;
     }
-    isPlaying = false;
+
+    const wasPlaying = playing;
+    playing = false;
     playMode = 'none';
     playingSegId = null;
-    if (resetUi) {
-      mashupPlayStatus.textContent = '就绪';
-      mashupProgressFill.style.width = '0%';
-      const m = getActiveMashup();
-      mashupTimeText.textContent = `00:00 / ${fmtTime(getMashupTotalDur(m))}`;
+
+    const b = bridge();
+    if (b) {
+      b.setPlayerLocked(false);
+      if (resetPlayerUi && wasPlaying) {
+        b.setPlayerDisplay({ stateText: '已停止', playing: false, curSec: 0, durSec: totalPlanDur });
+      }
     }
     updatePlayingHighlights();
-    updateHeadButtons();
+    updateHeaderState();
   }
 
-  function updateHeadButtons() {
+  function updateHeaderState() {
     const m = getActiveMashup();
-    mashupRenameBtn.disabled = !m;
-    mashupAddSegBtn.disabled = !m;
+    mashupPickerLabel.textContent = m ? m.name : '选择或新建拼好歌';
     const hasSegs = Boolean(m && m.segments.length > 0);
     mashupPlayAllBtn.disabled = !hasSegs;
-    mashupStopBtn.disabled = !isPlaying;
-    mashupPlayAllBtn.textContent = (isPlaying && playMode === 'all') ? '■ 停止试听' : '▶ 试听拼好歌';
+    const playingAll = playing && playMode === 'all';
+    mashupPlayAllBtn.textContent = playingAll ? '⏹' : '▶';
+    mashupPlayAllBtn.title = playingAll ? '停止拼好歌' : '播放拼好歌';
+    mashupNameInput.disabled = !m;
+    mashupDelBtn.disabled = !m;
+    mashupTotalDur.textContent = m ? fmtTime(getMashupTotalDur(m)) : '00:00';
   }
 
   function updatePlayingHighlights() {
     const cards = mashupSegmentsEl.querySelectorAll('.seg-card');
     cards.forEach(card => {
-      const hit = isPlaying && card.dataset.segId === playingSegId;
+      const hit = playing && card.dataset.segId === playingSegId;
       card.classList.toggle('is-playing', hit);
       const btn = card.querySelector('.seg-play-btn');
       if (btn) {
@@ -214,12 +237,12 @@
     updatePlayingHighlights();
 
     async function scheduleMore() {
-      if (!isPlaying || session !== sessionId) return;
+      if (!playing || session !== sessionId) return;
       if (scheduledEndTime - ctx.currentTime < 1.5 && segFrameIdx < segEndFrameIdx) {
         const framesToRead = Math.min(CHUNK_FRAMES, segEndFrameIdx - segFrameIdx);
         const startByte = s.dataOff + segFrameIdx * s.blockAlign;
         const rawBuf = await s.file.slice(startByte, startByte + framesToRead * s.blockAlign).arrayBuffer();
-        if (!isPlaying || session !== sessionId) return;
+        if (!playing || session !== sessionId) return;
 
         const bytes = new Uint8Array(rawBuf);
         const totalSamples = framesToRead * s.samplesPerFrame;
@@ -257,14 +280,13 @@
   }
 
   function startProgressLoop(ctx) {
+    const b = bridge();
     if (progressTimer) clearInterval(progressTimer);
     progressTimer = setInterval(() => {
-      if (!isPlaying) return;
+      if (!playing || !b) return;
       const segElapsed = Math.max(0, ctx.currentTime - segStartCtxTime);
       const curTotal = Math.min(totalPlanDur, planElapsedBeforeSeg + segElapsed);
-      const pct = totalPlanDur > 0 ? Math.min(100, (curTotal / totalPlanDur) * 100) : 0;
-      mashupProgressFill.style.width = `${pct.toFixed(1)}%`;
-      mashupTimeText.textContent = `${fmtTime(curTotal)} / ${fmtTime(totalPlanDur)}`;
+      b.setPlayerDisplay({ curSec: curTotal, durSec: totalPlanDur });
     }, 120);
   }
 
@@ -274,21 +296,35 @@
       b && b.showToast('请先在顶部「选择原神目录」关联本地音频');
       return;
     }
-    if (isPlaying && playMode === 'single' && playingSegId === seg.id) {
+    if (playing && playMode === 'single' && playingSegId === seg.id) {
       stopMashupPlay(true);
       return;
     }
     b.stopMainPlayback();
     stopMashupPlay(false);
 
+    // 单片段试听使用当前播放模块的音量与倍速并同步回记录
+    seg.volume = b.getVolumePct();
+    seg.speed = b.getPlaybackRate();
+    saveMashups();
+
     const session = sessionId;
-    isPlaying = true;
+    playing = true;
     playMode = 'single';
     totalPlanDur = getSegPlayDur(seg);
     planElapsedBeforeSeg = 0;
+
     const t = b.getTrackByWemId(seg.wemId);
-    mashupPlayStatus.textContent = `试听片段：${t ? t.name : seg.wemId}`;
-    updateHeadButtons();
+    b.setPlayerLocked(false);
+    b.setPlayerDisplay({
+      title: t ? t.name : String(seg.wemId),
+      stateText: '片段试听',
+      playing: true,
+      curSec: 0,
+      durSec: totalPlanDur,
+      themeColor: '#d9b56c'
+    });
+    updateHeaderState();
     startProgressLoop(b.ensureAudioCtx());
 
     startSegmentPlayback(seg, session, () => {
@@ -304,7 +340,7 @@
       b.showToast('请先在顶部「选择原神目录」关联本地音频');
       return;
     }
-    if (isPlaying && playMode === 'all') {
+    if (playing && playMode === 'all') {
       stopMashupPlay(true);
       return;
     }
@@ -312,17 +348,28 @@
     stopMashupPlay(false);
 
     const session = sessionId;
-    isPlaying = true;
+    playing = true;
     playMode = 'all';
     currentQueue = m.segments.slice();
     currentQueueIdx = 0;
     totalPlanDur = getMashupTotalDur(m);
     planElapsedBeforeSeg = 0;
-    updateHeadButtons();
+
+    // 播放整首拼好歌时，禁止调整播放模块的音量和倍速
+    b.setPlayerLocked(true);
+    b.setPlayerDisplay({
+      title: m.name,
+      stateText: '拼好歌播放中',
+      playing: true,
+      curSec: 0,
+      durSec: totalPlanDur,
+      themeColor: '#d9b56c'
+    });
+    updateHeaderState();
     startProgressLoop(b.ensureAudioCtx());
 
     function playNext() {
-      if (!isPlaying || session !== sessionId) return;
+      if (!playing || session !== sessionId) return;
       if (currentQueueIdx >= currentQueue.length) {
         stopMashupPlay(true);
         b.showToast(`试听完成：${m.name}`);
@@ -330,7 +377,11 @@
       }
       const seg = currentQueue[currentQueueIdx];
       const t = b.getTrackByWemId(seg.wemId);
-      mashupPlayStatus.textContent = `正在播放 #${currentQueueIdx + 1}/${currentQueue.length}：${t ? t.name : seg.wemId}`;
+      b.setPlayerDisplay({
+        title: `${m.name} · ${t ? t.name : seg.wemId}`,
+        stateText: `片段 ${currentQueueIdx + 1}/${currentQueue.length}`,
+        playing: true
+      });
       startSegmentPlayback(seg, session, () => {
         planElapsedBeforeSeg += getSegPlayDur(seg);
         currentQueueIdx++;
@@ -341,39 +392,27 @@
     playNext();
   }
 
-  function renderMashupList() {
-    mashupListEl.innerHTML = '';
+  function renderPickerMenu() {
+    mashupPickerList.innerHTML = '';
     if (mashups.length === 0) {
       const empty = document.createElement('div');
       empty.className = 'empty-state';
-      empty.textContent = '还没有「拼好歌」，点击上方「+ 新建拼好歌」开始编排吧。';
-      mashupListEl.appendChild(empty);
+      empty.style.padding = '16px 10px';
+      empty.textContent = '暂无拼好歌，点下方新建';
+      mashupPickerList.appendChild(empty);
       return;
     }
 
     for (const m of mashups) {
       const item = document.createElement('div');
-      item.className = 'mashup-item' + (m.id === activeId ? ' is-active' : '');
+      item.className = 'mashup-picker-item' + (m.id === activeId ? ' is-active' : '');
 
       const main = document.createElement('div');
-      main.className = 'mashup-item-main';
+      main.className = 'mashup-picker-item-main';
       main.innerHTML = `
-        <div class="mashup-item-name" title="${escapeAttr(m.name)}">${escapeHtml(m.name)}</div>
-        <div class="mashup-item-meta">${m.segments.length} 个片段 · ${fmtTime(getMashupTotalDur(m))}</div>
+        <div class="mashup-picker-item-name">${escapeHtml(m.name)}</div>
+        <div class="mashup-picker-item-sub">${m.segments.length} 个片段 · ${fmtTime(getMashupTotalDur(m))}</div>
       `;
-
-      const actions = document.createElement('div');
-      actions.className = 'mashup-item-actions';
-
-      const renameBtn = document.createElement('button');
-      renameBtn.type = 'button';
-      renameBtn.className = 'btn-mini';
-      renameBtn.title = '重命名';
-      renameBtn.textContent = '✎';
-      renameBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        renameMashup(m);
-      });
 
       const delBtn = document.createElement('button');
       delBtn.type = 'button';
@@ -382,51 +421,42 @@
       delBtn.textContent = '✕';
       delBtn.addEventListener('click', (e) => {
         e.stopPropagation();
-        if (!confirm(`确定删除拼好歌「${m.name}」吗？`)) return;
-        if (m.id === activeId) stopMashupPlay(true);
-        mashups = mashups.filter(x => x.id !== m.id);
-        if (activeId === m.id) {
-          activeId = mashups.length > 0 ? mashups[0].id : null;
-        }
-        saveMashups();
-        renderAll();
+        deleteMashupById(m.id);
       });
 
-      actions.appendChild(renameBtn);
-      actions.appendChild(delBtn);
-      item.appendChild(main);
-      item.appendChild(actions);
-
+      item.append(main, delBtn);
       item.addEventListener('click', () => {
-        if (activeId === m.id) return;
-        stopMashupPlay(true);
-        activeId = m.id;
+        if (activeId !== m.id) {
+          stopMashupPlay(true);
+          activeId = m.id;
+        }
+        setPickerOpen(false);
         renderAll();
       });
-
-      mashupListEl.appendChild(item);
+      mashupPickerList.appendChild(item);
     }
   }
 
-  function escapeHtml(s) {
-    return String(s ?? '')
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;');
-  }
-
-  function escapeAttr(s) {
-    return escapeHtml(s).replace(/"/g, '&quot;');
-  }
-
-  function updateSummaryNumbers() {
-    const m = getActiveMashup();
-    const total = getMashupTotalDur(m);
-    mashupTotalDur.textContent = `总时长 ${fmtTime(total)}`;
-    if (!isPlaying) {
-      mashupTimeText.textContent = `00:00 / ${fmtTime(total)}`;
+  function deleteMashupById(id) {
+    const m = mashups.find(x => x.id === id);
+    if (!m) return;
+    if (!confirm(`确定删除拼好歌「${m.name}」吗？`)) return;
+    if (id === activeId) stopMashupPlay(true);
+    mashups = mashups.filter(x => x.id !== id);
+    if (activeId === id) {
+      activeId = mashups.length > 0 ? mashups[0].id : null;
     }
-    renderMashupList();
+    saveMashups();
+    renderAll();
+  }
+
+  function createMashup(defaultName) {
+    const name = defaultName || `拼好歌 ${mashups.length + 1}`;
+    const item = { id: genId(), name, segments: [] };
+    mashups.push(item);
+    activeId = item.id;
+    saveMashups();
+    return item;
   }
 
   function renderEditor() {
@@ -435,41 +465,35 @@
     mashupSegmentsEl.innerHTML = '';
 
     if (!m) {
-      mashupEditorTitle.textContent = '请选择或新建拼好歌';
-      mashupTotalDur.textContent = '总时长 00:00';
-      mashupTimeText.textContent = '00:00 / 00:00';
+      mashupNameInput.value = '';
+      updateHeaderState();
       const empty = document.createElement('div');
       empty.className = 'empty-state';
-      empty.textContent = '在左侧新建一首「拼好歌」后，即可自由添加和裁剪多个原曲片段。';
+      empty.textContent = '点上方下拉框「+ 新建拼好歌」，或直接点左侧歌曲的 + 按钮开始编排。';
       mashupSegmentsEl.appendChild(empty);
-      updateHeadButtons();
       return;
     }
 
-    mashupEditorTitle.textContent = m.name;
-    const total = getMashupTotalDur(m);
-    mashupTotalDur.textContent = `总时长 ${fmtTime(total)}`;
-    if (!isPlaying) {
-      mashupTimeText.textContent = `00:00 / ${fmtTime(total)}`;
-    }
+    mashupNameInput.value = m.name;
+    updateHeaderState();
 
     if (m.segments.length === 0) {
       const empty = document.createElement('div');
       empty.className = 'empty-state';
-      empty.textContent = '当前还没有原曲片段，点击下方「+ 添加原曲片段」开始编排。';
+      empty.textContent = '当前还没有原曲片段，点击左侧任意歌曲前的 + 按钮即可添加。';
       mashupSegmentsEl.appendChild(empty);
-      updateHeadButtons();
       return;
     }
 
-    const allTracks = b ? b.getAllTracks() : [];
-
     m.segments.forEach((seg, idx) => {
+      const t = b ? b.getTrackByWemId(seg.wemId) : null;
+      const maxDur = getTrackMaxDur(seg.wemId);
+
       const card = document.createElement('div');
-      card.className = 'seg-card' + (isPlaying && playingSegId === seg.id ? ' is-playing' : '');
+      card.className = 'seg-card' + (playing && playingSegId === seg.id ? ' is-playing' : '');
       card.dataset.segId = seg.id;
 
-      // Top row: #idx, track select, segment duration, controls
+      // Top row: #idx, name, duration/vol/speed pill, play, up, down, delete
       const top = document.createElement('div');
       top.className = 'seg-top';
 
@@ -477,26 +501,20 @@
       idxEl.className = 'seg-index';
       idxEl.textContent = `#${idx + 1}`;
 
-      const select = document.createElement('select');
-      select.className = 'seg-select';
-      for (const t of allTracks) {
-        const opt = document.createElement('option');
-        opt.value = String(t.wemId);
-        const prefix = t.bgmId != null ? `${t.bgmId} · ` : '';
-        opt.textContent = `${prefix}${t.name} (${fmtTime(t.duration)})`;
-        if (Number(seg.wemId) === t.wemId) opt.selected = true;
-        select.appendChild(opt);
-      }
+      const nameEl = document.createElement('span');
+      nameEl.className = 'seg-name';
+      nameEl.textContent = t ? t.name : String(seg.wemId);
+      nameEl.title = nameEl.textContent;
 
-      const segDurBadge = document.createElement('span');
-      segDurBadge.className = 'seg-dur-badge';
-      segDurBadge.textContent = `片段 ${fmtTime(getSegPlayDur(seg))}`;
+      const metaPill = document.createElement('span');
+      metaPill.className = 'seg-meta-pill';
+      metaPill.textContent = `${fmtTime(getSegPlayDur(seg))} · ${Math.round(seg.volume ?? 100)}% · ${Number(seg.speed ?? 1).toFixed(2)}×`;
 
       const playBtn = document.createElement('button');
       playBtn.type = 'button';
-      playBtn.className = 'btn-mini seg-play-btn';
-      playBtn.textContent = (isPlaying && playingSegId === seg.id) ? '⏹' : '▶';
-      playBtn.title = (isPlaying && playingSegId === seg.id) ? '停止' : '试听该片段';
+      playBtn.className = 'btn-tri-play seg-play-btn';
+      playBtn.textContent = (playing && playingSegId === seg.id) ? '⏹' : '▶';
+      playBtn.title = (playing && playingSegId === seg.id) ? '停止' : '试听该片段';
       playBtn.addEventListener('click', () => playSingleSegment(seg));
 
       const upBtn = document.createElement('button');
@@ -537,153 +555,140 @@
         renderAll();
       });
 
-      top.append(idxEl, select, segDurBadge, playBtn, upBtn, downBtn, delBtn);
+      top.append(idxEl, nameEl, metaPill, playBtn, upBtn, downBtn, delBtn);
 
-      // Controls row: start, end, raw duration, volume, speed
-      const controls = document.createElement('div');
-      controls.className = 'seg-controls';
-
-      const maxDur = getTrackMaxDur(seg.wemId);
+      // Range rows: start & end with both input and slider
+      const rangeGrid = document.createElement('div');
+      rangeGrid.className = 'seg-range-grid';
 
       const startInput = document.createElement('input');
       startInput.type = 'text';
       startInput.className = 'seg-time-input';
       startInput.value = fmtInputTime(seg.startSec);
-      startInput.title = '支持 mm:ss 或秒数';
+
+      const startSlider = document.createElement('input');
+      startSlider.type = 'range';
+      startSlider.className = 'seg-slider';
+      startSlider.min = '0';
+      startSlider.max = String(Math.max(1, maxDur));
+      startSlider.step = '0.1';
+      startSlider.value = String(seg.startSec);
 
       const endInput = document.createElement('input');
       endInput.type = 'text';
       endInput.className = 'seg-time-input';
       endInput.value = fmtInputTime(seg.endSec);
-      endInput.title = '支持 mm:ss 或秒数';
+
+      const endSlider = document.createElement('input');
+      endSlider.type = 'range';
+      endSlider.className = 'seg-slider';
+      endSlider.min = '0';
+      endSlider.max = String(Math.max(1, maxDur));
+      endSlider.step = '0.1';
+      endSlider.value = String(seg.endSec);
 
       const rawDurEl = document.createElement('span');
       rawDurEl.className = 'seg-raw-dur';
-      rawDurEl.textContent = `/ ${fmtTime(maxDur)}`;
+      rawDurEl.textContent = `/${fmtTime(maxDur)}`;
 
-      const volSlider = document.createElement('input');
-      volSlider.type = 'range';
-      volSlider.className = 'seg-slider';
-      volSlider.min = '0';
-      volSlider.max = '150';
-      volSlider.step = '1';
-      volSlider.value = String(seg.volume ?? 100);
-
-      const volVal = document.createElement('span');
-      volVal.className = 'seg-val';
-      volVal.textContent = `${Math.round(seg.volume ?? 100)}%`;
-
-      const spdSlider = document.createElement('input');
-      spdSlider.type = 'range';
-      spdSlider.className = 'seg-slider';
-      spdSlider.min = '0.5';
-      spdSlider.max = '2';
-      spdSlider.step = '0.01';
-      spdSlider.value = Number(seg.speed ?? 1).toFixed(2);
-
-      const spdVal = document.createElement('span');
-      spdVal.className = 'seg-val';
-      spdVal.textContent = `${Number(seg.speed ?? 1).toFixed(2)}×`;
-
-      function commitTimes() {
+      function syncSegRange(newStart, newEnd) {
         const curMax = getTrackMaxDur(seg.wemId);
-        let st = parseTimeInput(startInput.value, seg.startSec, curMax);
-        let ed = parseTimeInput(endInput.value, seg.endSec, curMax);
+        let st = Math.max(0, Math.min(curMax || 99999, newStart));
+        let ed = Math.max(0, Math.min(curMax || 99999, newEnd));
         if (ed <= st) {
-          ed = curMax > 0 ? Math.min(curMax, st + 1) : st + 1;
+          if (ed < curMax) ed = Math.min(curMax, st + 0.5);
+          else st = Math.max(0, ed - 0.5);
         }
-        seg.startSec = st;
-        seg.endSec = ed;
-        startInput.value = fmtInputTime(st);
-        endInput.value = fmtInputTime(ed);
-        segDurBadge.textContent = `片段 ${fmtTime(getSegPlayDur(seg))}`;
+        seg.startSec = Math.round(st * 100) / 100;
+        seg.endSec = Math.round(ed * 100) / 100;
+        startInput.value = fmtInputTime(seg.startSec);
+        endInput.value = fmtInputTime(seg.endSec);
+        startSlider.value = String(seg.startSec);
+        endSlider.value = String(seg.endSec);
+        metaPill.textContent = `${fmtTime(getSegPlayDur(seg))} · ${Math.round(seg.volume ?? 100)}% · ${Number(seg.speed ?? 1).toFixed(2)}×`;
         saveMashups();
-        updateSummaryNumbers();
+        updateHeaderState();
+        renderPickerMenu();
       }
 
-      startInput.addEventListener('change', commitTimes);
-      endInput.addEventListener('change', commitTimes);
-
-      select.addEventListener('change', () => {
-        if (playingSegId === seg.id) stopMashupPlay(true);
-        seg.wemId = Number(select.value);
-        const newMax = getTrackMaxDur(seg.wemId);
-        seg.startSec = 0;
-        seg.endSec = Math.round(newMax * 100) / 100;
-        saveMashups();
-        renderEditor();
-        renderMashupList();
+      startInput.addEventListener('change', () => {
+        syncSegRange(parseTimeInput(startInput.value, seg.startSec, getTrackMaxDur(seg.wemId)), seg.endSec);
+      });
+      endInput.addEventListener('change', () => {
+        syncSegRange(seg.startSec, parseTimeInput(endInput.value, seg.endSec, getTrackMaxDur(seg.wemId)));
+      });
+      startSlider.addEventListener('input', () => {
+        syncSegRange(Number(startSlider.value), seg.endSec);
+      });
+      endSlider.addEventListener('input', () => {
+        syncSegRange(seg.startSec, Number(endSlider.value));
       });
 
-      volSlider.addEventListener('input', () => {
-        seg.volume = Number(volSlider.value);
-        volVal.textContent = `${Math.round(seg.volume)}%`;
-        if (isPlaying && playingSegId === seg.id && segGainNode) {
-          segGainNode.gain.value = seg.volume / 100;
-        }
-        saveMashups();
-      });
+      const rStart = document.createElement('div');
+      rStart.className = 'seg-range-row';
+      const lStart = document.createElement('span');
+      lStart.className = 'seg-range-label';
+      lStart.textContent = '起';
+      rStart.append(lStart, startInput, startSlider);
 
-      spdSlider.addEventListener('input', () => {
-        seg.speed = Math.round(Number(spdSlider.value) * 100) / 100;
-        spdVal.textContent = `${seg.speed.toFixed(2)}×`;
-        segDurBadge.textContent = `片段 ${fmtTime(getSegPlayDur(seg))}`;
-        saveMashups();
-        updateSummaryNumbers();
-      });
+      const rEnd = document.createElement('div');
+      rEnd.className = 'seg-range-row';
+      const lEnd = document.createElement('span');
+      lEnd.className = 'seg-range-label';
+      lEnd.textContent = '止';
+      rEnd.append(lEnd, endInput, endSlider, rawDurEl);
 
-      const fStart = document.createElement('label');
-      fStart.className = 'seg-field';
-      fStart.append('起 ', startInput);
-
-      const fEnd = document.createElement('label');
-      fEnd.className = 'seg-field';
-      fEnd.append('止 ', endInput, ' ', rawDurEl);
-
-      const fVol = document.createElement('label');
-      fVol.className = 'seg-field';
-      fVol.append('音量 ', volSlider, volVal);
-
-      const fSpd = document.createElement('label');
-      fSpd.className = 'seg-field';
-      fSpd.append('倍速 ', spdSlider, spdVal);
-
-      controls.append(fStart, fEnd, fVol, fSpd);
-      card.append(top, controls);
+      rangeGrid.append(rStart, rEnd);
+      card.append(top, rangeGrid);
       mashupSegmentsEl.appendChild(card);
     });
-
-    updateHeadButtons();
   }
 
   function renderAll() {
-    renderMashupList();
+    renderPickerMenu();
     renderEditor();
-  }
-
-  function renameMashup(m) {
-    const next = prompt('请输入新的拼好歌名称：', m.name);
-    if (next === null) return;
-    const trimmed = next.trim();
-    if (!trimmed) return;
-    m.name = trimmed;
-    saveMashups();
-    renderAll();
   }
 
   function setOpen(open) {
     isOpen = Boolean(open);
-    mainWorkspace.hidden = isOpen;
-    mashupWorkspace.hidden = !isOpen;
+    metaHeader.hidden = isOpen;
+    metaFields.hidden = isOpen;
+    mashupHeader.hidden = !isOpen;
+    mashupPanel.hidden = !isOpen;
     mashupToggleBtn.textContent = isOpen ? '返回主界面' : '拼好歌';
     mashupToggleBtn.classList.toggle('is-active', isOpen);
+    setPickerOpen(false);
+
+    const b = bridge();
     if (isOpen) {
-      const b = bridge();
-      if (b) b.stopMainPlayback();
       renderAll();
     } else {
       stopMashupPlay(true);
+      if (b) b.renderMeta();
     }
+    if (b) b.renderList();
+  }
+
+  function addSegment(track) {
+    const b = bridge();
+    if (!track) return;
+    let m = getActiveMashup();
+    if (!m) {
+      m = createMashup();
+    }
+    const maxDur = getTrackMaxDur(track.wemId);
+    m.segments.push({
+      id: genId(),
+      wemId: track.wemId,
+      startSec: 0,
+      endSec: Math.round(maxDur * 100) / 100,
+      volume: b ? b.getVolumePct() : 100,
+      speed: b ? b.getPlaybackRate() : 1.0
+    });
+    saveMashups();
+    renderAll();
+    mashupSegmentsEl.scrollTop = mashupSegmentsEl.scrollHeight;
+    if (b) b.showToast(`已添加到「${m.name}」：${track.name}`);
   }
 
   // 事件绑定
@@ -696,50 +701,63 @@
     setOpen(!isOpen);
   });
 
+  mashupPickerBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    setPickerOpen(!pickerOpen);
+  });
+
+  mashupPickerMenu.addEventListener('click', (e) => {
+    e.stopPropagation();
+  });
+
+  document.addEventListener('click', () => {
+    if (pickerOpen) setPickerOpen(false);
+  });
+
   mashupNewBtn.addEventListener('click', () => {
-    const name = prompt('请输入拼好歌名称：', `拼好歌 ${mashups.length + 1}`);
-    if (name === null) return;
-    const trimmed = name.trim() || `拼好歌 ${mashups.length + 1}`;
-    const item = { id: genId(), name: trimmed, segments: [] };
-    mashups.push(item);
-    activeId = item.id;
-    saveMashups();
+    stopMashupPlay(true);
+    createMashup();
+    setPickerOpen(false);
     renderAll();
+    mashupNameInput.focus();
+    mashupNameInput.select();
   });
 
-  mashupRenameBtn.addEventListener('click', () => {
+  mashupDelBtn.addEventListener('click', () => {
     const m = getActiveMashup();
-    if (m) renameMashup(m);
+    if (m) deleteMashupById(m.id);
   });
 
-  mashupAddSegBtn.addEventListener('click', () => {
-    const b = bridge();
+  mashupNameInput.addEventListener('input', () => {
     const m = getActiveMashup();
-    if (!b || !m) return;
-    const allTracks = b.getAllTracks();
-    if (allTracks.length === 0) return;
-    const first = allTracks[0];
-    const maxDur = getTrackMaxDur(first.wemId);
-    m.segments.push({
-      id: genId(),
-      wemId: first.wemId,
-      startSec: 0,
-      endSec: Math.round(maxDur * 100) / 100,
-      volume: 100,
-      speed: 1.0
-    });
+    if (!m) return;
+    m.name = mashupNameInput.value;
+    mashupPickerLabel.textContent = m.name || '未命名拼好歌';
+    saveMashups();
+    renderPickerMenu();
+  });
+
+  mashupNameInput.addEventListener('change', () => {
+    const m = getActiveMashup();
+    if (!m) return;
+    if (!m.name.trim()) {
+      m.name = '未命名拼好歌';
+      mashupNameInput.value = m.name;
+    }
     saveMashups();
     renderAll();
-    mashupSegmentsEl.scrollTop = mashupSegmentsEl.scrollHeight;
   });
 
   mashupPlayAllBtn.addEventListener('click', playFullMashup);
-  mashupStopBtn.addEventListener('click', () => stopMashupPlay(true));
 
   window.BeydMashup = {
     isOpen: () => isOpen,
+    isPlaying: () => playing,
     open: () => setOpen(true),
     close: () => setOpen(false),
+    stop: () => stopMashupPlay(true),
+    stopIfPlaying: () => { if (playing) stopMashupPlay(false); },
+    addSegment,
     refresh: () => { if (isOpen) renderAll(); }
   };
 })();

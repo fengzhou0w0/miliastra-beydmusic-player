@@ -88,9 +88,10 @@
         </div>
       </section>
 
-      <!-- 右栏：歌曲信息 + 实时播放器 -->
+      <!-- 右栏：歌曲信息（拼好歌模式下原地替换为工作台）+ 实时播放器 -->
       <aside class="panel meta-panel" aria-label="歌曲信息">
-        <div class="panel-header meta-header">
+        <!-- 常规模式标题栏 -->
+        <div id="metaHeader" class="panel-header meta-header">
           <h2 class="panel-title">歌曲信息</h2>
           <a
             id="neteaseBtn"
@@ -102,8 +103,36 @@
           >打开网易云发布页 ↗</a>
         </div>
 
+        <!-- 拼好歌模式标题栏 -->
+        <div id="mashupHeader" class="panel-header mashup-panel-header" hidden>
+          <div class="mashup-picker-anchor">
+            <button id="mashupPickerBtn" class="mashup-picker-btn" type="button" aria-expanded="false">
+              <span id="mashupPickerLabel" class="mashup-picker-label">选择拼好歌</span>
+              <span class="mashup-picker-caret">▾</span>
+            </button>
+            <div id="mashupPickerMenu" class="mashup-picker-menu" hidden>
+              <div id="mashupPickerList" class="mashup-picker-list"></div>
+              <button id="mashupNewBtn" class="mashup-picker-new" type="button">+ 新建拼好歌</button>
+            </div>
+          </div>
+
+          <button id="mashupPlayAllBtn" class="btn-tri-play" type="button" title="播放拼好歌" disabled>▶</button>
+        </div>
+
         <div class="panel-body meta-body">
+          <!-- 常规模式：歌曲信息 -->
           <div id="metaFields" class="meta-grid"></div>
+
+          <!-- 拼好歌模式：片段编排器 -->
+          <div id="mashupPanel" class="mashup-panel" hidden>
+            <div class="mashup-name-row">
+              <label for="mashupNameInput" class="mashup-name-label">名称</label>
+              <input id="mashupNameInput" class="seg-text-input" type="text" placeholder="未选择拼好歌" disabled>
+              <span id="mashupTotalDur" class="mashup-total-badge">00:00</span>
+              <button id="mashupDelBtn" class="btn-mini is-danger" type="button" title="删除当前拼好歌" disabled>✕</button>
+            </div>
+            <div id="mashupSegments" class="mashup-segments"></div>
+          </div>
 
           <div class="player-card">
             <div class="player-head">
@@ -143,48 +172,6 @@
           </div>
         </div>
       </aside>
-    </main>
-
-    <!-- 拼好歌工作台（平时隐藏，点击顶栏「拼好歌」切换显示） -->
-    <main id="mashupWorkspace" class="mashup-workspace" aria-label="拼好歌工作台" hidden>
-      <section class="panel mashup-list-panel" aria-label="拼好歌列表">
-        <div class="panel-header mashup-header">
-          <h2 class="panel-title">拼好歌列表</h2>
-          <button id="mashupNewBtn" class="btn-primary btn-sm" type="button">+ 新建拼好歌</button>
-        </div>
-        <div class="panel-body mashup-list-body">
-          <div id="mashupList" class="mashup-list"></div>
-        </div>
-      </section>
-
-      <section class="panel mashup-editor-panel" aria-label="片段编排器">
-        <div class="panel-header mashup-editor-header">
-          <div class="mashup-title-group">
-            <h2 id="mashupEditorTitle" class="panel-title">请选择或新建拼好歌</h2>
-            <span id="mashupTotalDur" class="panel-count">总时长 00:00</span>
-          </div>
-          <div class="mashup-head-actions">
-            <button id="mashupRenameBtn" class="btn-ghost btn-sm" type="button" disabled>重命名</button>
-            <button id="mashupPlayAllBtn" class="btn-primary btn-sm" type="button" disabled>▶ 试听拼好歌</button>
-            <button id="mashupStopBtn" class="btn-stop" type="button" title="停止试听" disabled>⏹</button>
-          </div>
-        </div>
-
-        <div class="panel-body mashup-editor-body">
-          <div id="mashupSegments" class="mashup-segments"></div>
-
-          <div class="mashup-footer">
-            <button id="mashupAddSegBtn" class="btn-ghost" type="button" disabled>+ 添加原曲片段</button>
-            <div class="mashup-status-wrap">
-              <span id="mashupPlayStatus" class="mashup-play-status">就绪</span>
-              <div class="mashup-progress-track">
-                <div id="mashupProgressFill" class="mashup-progress-fill"></div>
-              </div>
-              <span id="mashupTimeText" class="time-label">00:00 / 00:00</span>
-            </div>
-          </div>
-        </div>
-      </section>
     </main>
   </div>
 
