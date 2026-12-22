@@ -196,6 +196,34 @@ html, body {
   border-color: transparent;
 }
 
+.btn-mashup {
+  height: 32px;
+  padding: 0 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-sm);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--accent-hover);
+  background: var(--accent-soft);
+  border: 1px solid var(--border-strong);
+  white-space: nowrap;
+}
+
+.btn-mashup:hover,
+.btn-mashup.is-active {
+  color: #16181f;
+  background: linear-gradient(135deg, #f0d49a, #d5af64);
+  border-color: transparent;
+}
+
+.btn-sm {
+  height: 28px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+
 /* Cloud playback mode - NetEase Cloud Music red theme for headers & buttons */
 body.is-cloud-mode .app-header {
   background: linear-gradient(125deg, rgba(212, 60, 51, 0.38), rgba(164, 38, 32, 0.22) 55%, rgba(28, 22, 26, 0.95));
@@ -816,26 +844,34 @@ button:disabled {
 
 .track-list-scroll::-webkit-scrollbar,
 .meta-grid::-webkit-scrollbar,
-.filter-groups::-webkit-scrollbar {
+.filter-groups::-webkit-scrollbar,
+.mashup-list::-webkit-scrollbar,
+.mashup-segments::-webkit-scrollbar {
   width: 7px;
 }
 
 .track-list-scroll::-webkit-scrollbar-track,
 .meta-grid::-webkit-scrollbar-track,
-.filter-groups::-webkit-scrollbar-track {
+.filter-groups::-webkit-scrollbar-track,
+.mashup-list::-webkit-scrollbar-track,
+.mashup-segments::-webkit-scrollbar-track {
   background: transparent;
 }
 
 .track-list-scroll::-webkit-scrollbar-thumb,
 .meta-grid::-webkit-scrollbar-thumb,
-.filter-groups::-webkit-scrollbar-thumb {
+.filter-groups::-webkit-scrollbar-thumb,
+.mashup-list::-webkit-scrollbar-thumb,
+.mashup-segments::-webkit-scrollbar-thumb {
   background: rgba(255, 255, 255, 0.14);
   border-radius: 999px;
 }
 
 .track-list-scroll::-webkit-scrollbar-thumb:hover,
 .meta-grid::-webkit-scrollbar-thumb:hover,
-.filter-groups::-webkit-scrollbar-thumb:hover {
+.filter-groups::-webkit-scrollbar-thumb:hover,
+.mashup-list::-webkit-scrollbar-thumb:hover,
+.mashup-segments::-webkit-scrollbar-thumb:hover {
   background: rgba(217, 181, 108, 0.45);
 }
 
@@ -1411,6 +1447,310 @@ button:disabled {
   color: var(--accent-hover);
   border-color: var(--border-strong);
   background: var(--accent-soft);
+}
+
+/* Mashup Workbench (拼好歌工作台) */
+.mashup-workspace {
+  display: grid;
+  grid-template-columns: minmax(260px, 0.9fr) minmax(0, 2.1fr);
+  gap: 12px;
+  flex: 1;
+  min-height: 0;
+}
+
+.mashup-list-body,
+.mashup-editor-body {
+  padding: 12px;
+  gap: 10px;
+}
+
+.mashup-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding-right: 4px;
+}
+
+.mashup-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 11px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-row);
+  border: 1px solid var(--border-neutral);
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.mashup-item:hover {
+  background: var(--bg-row-hover);
+  border-color: var(--border-subtle);
+}
+
+.mashup-item.is-active {
+  background: rgba(217, 181, 108, 0.14);
+  border-color: var(--border-strong);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.mashup-item-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.mashup-item-name {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text-main);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mashup-item.is-active .mashup-item-name {
+  color: var(--accent-hover);
+}
+
+.mashup-item-meta {
+  margin-top: 2px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.mashup-item-actions {
+  display: flex;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.btn-mini {
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  color: var(--text-secondary);
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--border-neutral);
+}
+
+.btn-mini:hover:not(:disabled) {
+  color: var(--accent-hover);
+  border-color: var(--border-strong);
+  background: var(--accent-soft);
+}
+
+.btn-mini.is-danger:hover:not(:disabled) {
+  color: #ffb8b2;
+  border-color: rgba(229, 86, 77, 0.55);
+  background: rgba(212, 60, 51, 0.22);
+}
+
+.mashup-editor-header {
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.mashup-title-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.mashup-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.mashup-segments {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding-right: 4px;
+}
+
+.seg-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: var(--bg-row);
+  border: 1px solid var(--border-neutral);
+  transition: border-color 0.16s ease, background-color 0.16s ease;
+}
+
+.seg-card.is-playing {
+  border-color: var(--border-strong);
+  background: rgba(217, 181, 108, 0.12);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.seg-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.seg-index {
+  min-width: 28px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--accent-hover);
+  font-family: "Cascadia Code", Consolas, monospace;
+  flex-shrink: 0;
+}
+
+.seg-select {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  padding: 0 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-neutral);
+  background: var(--bg-input);
+  color: var(--text-main);
+  font-size: 12.5px;
+  font-family: inherit;
+  outline: none;
+}
+
+.seg-select:focus {
+  border-color: var(--border-strong);
+}
+
+.seg-dur-badge {
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  font-family: "Cascadia Code", Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.seg-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+}
+
+.seg-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.seg-time-input {
+  width: 68px;
+  height: 26px;
+  padding: 0 7px;
+  border-radius: 6px;
+  border: 1px solid var(--border-neutral);
+  background: var(--bg-input);
+  color: var(--text-main);
+  font-size: 12px;
+  font-family: "Cascadia Code", Consolas, monospace;
+  text-align: center;
+  outline: none;
+}
+
+.seg-time-input:focus {
+  border-color: var(--border-strong);
+}
+
+.seg-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 82px;
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  outline: none;
+  cursor: pointer;
+}
+
+.seg-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--accent-hover);
+  box-shadow: 0 0 0 2px #161c28;
+  cursor: pointer;
+}
+
+.seg-val {
+  min-width: 40px;
+  font-size: 11.5px;
+  font-family: "Cascadia Code", Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-main);
+}
+
+.seg-raw-dur {
+  font-size: 11px;
+  color: var(--text-muted);
+  font-family: "Cascadia Code", Consolas, monospace;
+}
+
+.mashup-footer {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: linear-gradient(155deg, #1b2333, #131823);
+  border: 1px solid var(--border-subtle);
+  flex-shrink: 0;
+}
+
+.mashup-status-wrap {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.mashup-play-status {
+  font-size: 12px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.mashup-progress-track {
+  flex: 1;
+  min-width: 60px;
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+}
+
+.mashup-progress-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #c9a155, #f0d49a);
+  transition: width 0.1s linear;
 }
 
 /* Toast */

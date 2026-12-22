@@ -19,6 +19,7 @@
         <button id="restoreDirBtn" class="btn-ghost" type="button" hidden>恢复上次目录</button>
         <button id="pickDirBtn" class="btn-primary" type="button">选择原神目录</button>
         <button id="resetDirBtn" class="btn-ghost-danger" type="button" hidden>重置目录</button>
+        <button id="mashupToggleBtn" class="btn-mashup" type="button">拼好歌</button>
         <button id="modeToggleBtn" class="btn-mode" type="button">切换云端播放</button>
         <div id="helpAnchor" class="help-anchor">
           <button id="helpToggleBtn" class="btn-ghost-blue" type="button" aria-expanded="false">使用教程</button>
@@ -143,11 +144,54 @@
         </div>
       </aside>
     </main>
+
+    <!-- 拼好歌工作台（平时隐藏，点击顶栏「拼好歌」切换显示） -->
+    <main id="mashupWorkspace" class="mashup-workspace" aria-label="拼好歌工作台" hidden>
+      <section class="panel mashup-list-panel" aria-label="拼好歌列表">
+        <div class="panel-header mashup-header">
+          <h2 class="panel-title">拼好歌列表</h2>
+          <button id="mashupNewBtn" class="btn-primary btn-sm" type="button">+ 新建拼好歌</button>
+        </div>
+        <div class="panel-body mashup-list-body">
+          <div id="mashupList" class="mashup-list"></div>
+        </div>
+      </section>
+
+      <section class="panel mashup-editor-panel" aria-label="片段编排器">
+        <div class="panel-header mashup-editor-header">
+          <div class="mashup-title-group">
+            <h2 id="mashupEditorTitle" class="panel-title">请选择或新建拼好歌</h2>
+            <span id="mashupTotalDur" class="panel-count">总时长 00:00</span>
+          </div>
+          <div class="mashup-head-actions">
+            <button id="mashupRenameBtn" class="btn-ghost btn-sm" type="button" disabled>重命名</button>
+            <button id="mashupPlayAllBtn" class="btn-primary btn-sm" type="button" disabled>▶ 试听拼好歌</button>
+            <button id="mashupStopBtn" class="btn-stop" type="button" title="停止试听" disabled>⏹</button>
+          </div>
+        </div>
+
+        <div class="panel-body mashup-editor-body">
+          <div id="mashupSegments" class="mashup-segments"></div>
+
+          <div class="mashup-footer">
+            <button id="mashupAddSegBtn" class="btn-ghost" type="button" disabled>+ 添加原曲片段</button>
+            <div class="mashup-status-wrap">
+              <span id="mashupPlayStatus" class="mashup-play-status">就绪</span>
+              <div class="mashup-progress-track">
+                <div id="mashupProgressFill" class="mashup-progress-fill"></div>
+              </div>
+              <span id="mashupTimeText" class="time-label">00:00 / 00:00</span>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
   </div>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <script src="data/meta.js"></script>
   <script src="app.js"></script>
+  <script src="mashup.js"></script>
 </body>
 </html>

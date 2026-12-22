@@ -46,6 +46,7 @@
   // DOM 引用
   const pickDirBtn = document.getElementById('pickDirBtn');
   const modeToggleBtn = document.getElementById('modeToggleBtn');
+  const mashupToggleBtn = document.getElementById('mashupToggleBtn');
   const restoreDirBtn = document.getElementById('restoreDirBtn');
   const helpAnchor = document.getElementById('helpAnchor');
   const helpToggleBtn = document.getElementById('helpToggleBtn');
@@ -354,9 +355,14 @@
       pickDirBtn.hidden = true;
       restoreDirBtn.hidden = true;
       resetDirBtn.hidden = true;
+      if (mashupToggleBtn) mashupToggleBtn.hidden = true;
+      if (window.BeydMashup && window.BeydMashup.isOpen()) {
+        window.BeydMashup.close();
+      }
     } else {
       dirStatus.classList.remove('is-cloud');
       pickDirBtn.hidden = false;
+      if (mashupToggleBtn) mashupToggleBtn.hidden = false;
       if (dirLoaded) {
         const count = allTracks.filter(t => t.stream).length;
         dirStatus.textContent = `已就绪 · ${count} 首`;
@@ -558,6 +564,9 @@
 
     renderList();
     renderMeta();
+    if (window.BeydPlayerBridge && window.BeydPlayerBridge.onDirChanged) {
+      window.BeydPlayerBridge.onDirChanged();
+    }
     return true;
   }
 
@@ -1462,6 +1471,22 @@
     if (filterOpen) setFilterOpen(false);
     if (helpOpen) setHelpOpen(false);
   });
+
+  // 向「拼好歌」工作台暴露最小桥接接口
+  window.BeydPlayerBridge = {
+    getAllTracks: () => allTracks,
+    getTrackByWemId: (id) => trackByWemId.get(Number(id)) || null,
+    isDirLoaded: () => dirLoaded,
+    getPlayMode: () => playMode,
+    decodeChannelFrame,
+    ensureAudioCtx,
+    stopMainPlayback: () => stopPlayback(false),
+    showToast,
+    fmtTime,
+    onDirChanged: () => {
+      if (window.BeydMashup && window.BeydMashup.refresh) window.BeydMashup.refresh();
+    }
+  };
 
   // 初始化
   applyLoopBtn();
