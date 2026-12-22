@@ -275,6 +275,86 @@ body.is-cloud-mode .help-title {
   color: #ffc5bf;
 }
 
+/* Mashup editing mode - emerald green theme for headers & buttons */
+body.is-mashup-mode .app-header {
+  background: linear-gradient(125deg, rgba(63, 168, 125, 0.34), rgba(38, 122, 88, 0.2) 55%, rgba(20, 29, 26, 0.95));
+  border-color: rgba(94, 194, 157, 0.58);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.36), inset 0 1px 0 rgba(182, 240, 214, 0.2);
+}
+
+body.is-mashup-mode .brand-mark {
+  color: #102019;
+  background: linear-gradient(140deg, #86e0b8, #3fa87d);
+  box-shadow: 0 2px 10px rgba(63, 168, 125, 0.42);
+}
+
+body.is-mashup-mode .brand-title {
+  color: #bff0d8;
+}
+
+body.is-mashup-mode .panel-header {
+  background: linear-gradient(90deg, rgba(63, 168, 125, 0.22), rgba(63, 168, 125, 0.04));
+  border-bottom-color: rgba(94, 194, 157, 0.32);
+}
+
+body.is-mashup-mode .panel-title {
+  color: #a8e8cb;
+}
+
+body.is-mashup-mode .btn-primary {
+  color: #102019;
+  background: linear-gradient(135deg, #86e0b8, #44ae82);
+  box-shadow: 0 3px 12px rgba(63, 168, 125, 0.26);
+}
+
+body.is-mashup-mode .btn-primary:hover:not(:disabled) {
+  background: linear-gradient(135deg, #a0ebd0, #55bd92);
+}
+
+body.is-mashup-mode .btn-ghost,
+body.is-mashup-mode .btn-mode,
+body.is-mashup-mode .btn-mashup,
+body.is-mashup-mode .btn-ghost-blue {
+  color: #b4ebd1;
+  background: rgba(63, 168, 125, 0.18);
+  border-color: rgba(94, 194, 157, 0.52);
+}
+
+body.is-mashup-mode .btn-ghost:hover:not(:disabled),
+body.is-mashup-mode .btn-mode:hover,
+body.is-mashup-mode .btn-mashup:hover,
+body.is-mashup-mode .btn-mashup.is-active,
+body.is-mashup-mode .btn-ghost-blue:hover,
+body.is-mashup-mode .btn-ghost-blue.is-active {
+  color: #102019;
+  background: linear-gradient(135deg, #86e0b8, #44ae82);
+  border-color: transparent;
+}
+
+body.is-mashup-mode .help-popover {
+  border-color: rgba(94, 194, 157, 0.52);
+}
+
+body.is-mashup-mode .help-title {
+  color: #a8e8cb;
+}
+
+body.is-mashup-mode .mashup-picker-btn,
+body.is-mashup-mode .btn-tri-play {
+  color: #b4ebd1;
+  border-color: rgba(94, 194, 157, 0.52);
+}
+
+body.is-mashup-mode .btn-tri-play {
+  background: rgba(63, 168, 125, 0.18);
+}
+
+body.is-mashup-mode .btn-tri-play:hover:not(:disabled) {
+  color: #102019;
+  background: linear-gradient(135deg, #86e0b8, #44ae82);
+  border-color: transparent;
+}
+
 /* Buttons */
 button {
   font-family: inherit;
@@ -448,6 +528,31 @@ button:disabled {
 
 .help-note strong {
   color: var(--text-secondary);
+}
+
+.help-actions {
+  margin-top: 10px;
+  padding-top: 9px;
+  border-top: 1px solid var(--border-neutral);
+  display: flex;
+  justify-content: flex-end;
+}
+
+.btn-init-app {
+  width: 100%;
+  height: 30px;
+  border-radius: 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #ffb8b2;
+  background: rgba(212, 60, 51, 0.16);
+  border: 1px solid rgba(229, 86, 77, 0.45);
+}
+
+.btn-init-app:hover {
+  color: #ffffff;
+  background: rgba(212, 60, 51, 0.36);
+  border-color: rgba(242, 114, 105, 0.78);
 }
 
 /* Dual-column workspace */

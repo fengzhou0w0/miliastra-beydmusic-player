@@ -51,6 +51,7 @@
   const helpAnchor = document.getElementById('helpAnchor');
   const helpToggleBtn = document.getElementById('helpToggleBtn');
   const helpPopover = document.getElementById('helpPopover');
+  const initAppBtn = document.getElementById('initAppBtn');
   const resetDirBtn = document.getElementById('resetDirBtn');
   const dirStatus = document.getElementById('dirStatus');
   const totalBadge = document.getElementById('totalBadge');
@@ -1489,6 +1490,24 @@
 
   helpPopover.addEventListener('click', (e) => {
     e.stopPropagation();
+  });
+
+  initAppBtn.addEventListener('click', async () => {
+    const ok = confirm('确定要初始化网页吗？这将清空所有收藏、拼好歌、音量/倍速/模式偏好以及记住的原神目录，并刷新页面。');
+    if (!ok) return;
+    try {
+      const keysToRemove = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && k.startsWith('beydmusic_')) keysToRemove.push(k);
+      }
+      keysToRemove.forEach(k => localStorage.removeItem(k));
+    } catch (_) {}
+    try {
+      await clearDirHandle();
+      if (window.indexedDB) indexedDB.deleteDatabase(IDB_NAME);
+    } catch (_) {}
+    location.reload();
   });
 
   document.addEventListener('click', () => {

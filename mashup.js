@@ -57,7 +57,25 @@
   function loadMashups() {
     try {
       const raw = JSON.parse(localStorage.getItem(STORAGE_MASHUPS_KEY) || '[]');
-      return Array.isArray(raw) ? raw : [];
+      if (!Array.isArray(raw)) return [];
+      return raw
+        .filter(m => m && typeof m === 'object' && m.id)
+        .map(m => ({
+          id: String(m.id),
+          name: typeof m.name === 'string' && m.name.trim() ? m.name : '未命名拼好歌',
+          segments: Array.isArray(m.segments)
+            ? m.segments
+                .filter(s => s && typeof s === 'object' && Number.isFinite(Number(s.wemId)))
+                .map(s => ({
+                  id: s.id ? String(s.id) : genId(),
+                  wemId: Number(s.wemId),
+                  startSec: Math.max(0, Number(s.startSec) || 0),
+                  endSec: Math.max(0, Number(s.endSec) || 0),
+                  volume: Number.isFinite(Number(s.volume)) ? Number(s.volume) : 100,
+                  speed: Number.isFinite(Number(s.speed)) ? Number(s.speed) : 1.0
+                }))
+            : []
+        }));
     } catch (_) {
       return [];
     }
@@ -651,6 +669,7 @@
 
   function setOpen(open) {
     isOpen = Boolean(open);
+    document.body.classList.toggle('is-mashup-mode', isOpen);
     metaHeader.hidden = isOpen;
     metaFields.hidden = isOpen;
     mashupHeader.hidden = !isOpen;
