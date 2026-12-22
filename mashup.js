@@ -31,6 +31,7 @@
 
   // 播放状态
   let sessionId = 0;
+  let activeSegToken = 0;
   let playing = false;
   let playMode = 'none'; // 'none' | 'single' | 'all'
   let playingSegId = null;
@@ -41,12 +42,6 @@
   let totalPlanDur = 0;
   let planElapsedBeforeSeg = 0;
   let segStartCtxTime = 0;
-  let segStartSec = 0;
-  let segEndSec = 0;
-  let segRate = 1;
-  let segFrameIdx = 0;
-  let segEndFrameIdx = 0;
-  let scheduledEndTime = 0;
   let currentQueue = [];
   let currentQueueIdx = 0;
 
@@ -160,6 +155,7 @@
 
   function stopMashupPlay(resetPlayerUi = true) {
     sessionId++;
+    activeSegToken++;
     if (schedulerTimer) { clearTimeout(schedulerTimer); schedulerTimer = null; }
     if (progressTimer) { clearInterval(progressTimer); progressTimer = null; }
     for (const src of activeSources) {
@@ -224,20 +220,24 @@
       return;
     }
 
+    // 取消上一个片段的定时器，避免跨片段并发串流导致读错偏移产生电流声
+    if (schedulerTimer) { clearTimeout(schedulerTimer); schedulerTimer = null; }
+    const mySegToken = ++activeSegToken;
+
     const s = t.stream;
     const ctx = b.ensureAudioCtx();
     if (ctx.state === 'suspended') await ctx.resume();
-    if (session !== sessionId) return;
+    if (!playing || session !== sessionId || mySegToken !== activeSegToken) return;
 
-    segRate = Math.max(0.5, Math.min(2.0, Number(seg.speed) || 1));
-    const vol = Math.max(0, Math.min(1.5, (Number(seg.volume) ?? 100) / 100));
-    segStartSec = Math.max(0, Math.min(s.duration, Number(seg.startSec) || 0));
-    segEndSec = Math.max(segStartSec + 0.05, Math.min(s.duration, Number(seg.endSec) || s.duration));
+    const localRate = Math.max(0.5, Math.min(2.0, Number(seg.speed) || 1));
+    const localVol = Math.max(0, Math.min(1.5, (Number(seg.volume) ?? 100) / 100));
+    const localStartSec = Math.max(0, Math.min(s.duration, Number(seg.startSec) || 0));
+    const localEndSec = Math.max(localStartSec + 0.05, Math.min(s.duration, Number(seg.endSec) || s.duration));
 
     const frameRate = s.sampleRate / s.samplesPerFrame;
-    segFrameIdx = Math.min(s.totalFrames, Math.floor(segStartSec * frameRate));
-    segEndFrameIdx = Math.min(s.totalFrames, Math.ceil(segEndSec * frameRate));
-    if (segEndFrameIdx <= segFrameIdx) {
+    let localFrameIdx = Math.min(s.totalFrames, Math.floor(localStartSec * frameRate));
+    const localEndFrameIdx = Math.min(s.totalFrames, Math.ceil(localEndSec * frameRate));
+    if (localEndFrameIdx <= localFrameIdx) {
       onFinished();
       return;
     }
@@ -245,22 +245,26 @@
     if (segGainNode) {
       try { segGainNode.disconnect(); } catch (_) {}
     }
-    segGainNode = ctx.createGain();
-    segGainNode.gain.value = vol;
-    segGainNode.connect(ctx.destination);
+    const localGain = ctx.createGain();
+    localGain.gain.value = localVol;
+    localGain.connect(ctx.destination);
+    segGainNode = localGain;
+
+    const localSources = [];
+    let localScheduledEnd = ctx.currentTime;
+    let finished = false;
 
     playingSegId = seg.id;
     segStartCtxTime = ctx.currentTime;
-    scheduledEndTime = ctx.currentTime;
     updatePlayingHighlights();
 
     async function scheduleMore() {
-      if (!playing || session !== sessionId) return;
-      if (scheduledEndTime - ctx.currentTime < 1.5 && segFrameIdx < segEndFrameIdx) {
-        const framesToRead = Math.min(CHUNK_FRAMES, segEndFrameIdx - segFrameIdx);
-        const startByte = s.dataOff + segFrameIdx * s.blockAlign;
+      if (!playing || session !== sessionId || mySegToken !== activeSegToken || finished) return;
+      if (localScheduledEnd - ctx.currentTime < 1.5 && localFrameIdx < localEndFrameIdx) {
+        const framesToRead = Math.min(CHUNK_FRAMES, localEndFrameIdx - localFrameIdx);
+        const startByte = s.dataOff + localFrameIdx * s.blockAlign;
         const rawBuf = await s.file.slice(startByte, startByte + framesToRead * s.blockAlign).arrayBuffer();
-        if (!playing || session !== sessionId) return;
+        if (!playing || session !== sessionId || mySegToken !== activeSegToken || finished) return;
 
         const bytes = new Uint8Array(rawBuf);
         const totalSamples = framesToRead * s.samplesPerFrame;
@@ -276,22 +280,36 @@
 
         const src = ctx.createBufferSource();
         src.buffer = audioBuf;
-        src.playbackRate.value = segRate;
-        src.connect(segGainNode);
-        const startAt = Math.max(scheduledEndTime, ctx.currentTime + 0.02);
+        src.playbackRate.value = localRate;
+        src.connect(localGain);
+        const startAt = Math.max(localScheduledEnd, ctx.currentTime + 0.02);
         src.start(startAt);
         activeSources.push(src);
+        localSources.push(src);
         src.onended = () => {
-          const idx = activeSources.indexOf(src);
-          if (idx >= 0) activeSources.splice(idx, 1);
-          if (session === sessionId && segFrameIdx >= segEndFrameIdx && activeSources.length === 0) {
+          const gIdx = activeSources.indexOf(src);
+          if (gIdx >= 0) activeSources.splice(gIdx, 1);
+          const lIdx = localSources.indexOf(src);
+          if (lIdx >= 0) localSources.splice(lIdx, 1);
+          if (
+            !finished &&
+            playing &&
+            session === sessionId &&
+            mySegToken === activeSegToken &&
+            localFrameIdx >= localEndFrameIdx &&
+            localSources.length === 0
+          ) {
+            finished = true;
+            if (schedulerTimer) { clearTimeout(schedulerTimer); schedulerTimer = null; }
             onFinished();
           }
         };
-        scheduledEndTime = startAt + (audioBuf.duration / segRate);
-        segFrameIdx += framesToRead;
+        localScheduledEnd = startAt + (audioBuf.duration / localRate);
+        localFrameIdx += framesToRead;
       }
-      schedulerTimer = setTimeout(scheduleMore, 100);
+      if (playing && session === sessionId && mySegToken === activeSegToken && !finished && localFrameIdx < localEndFrameIdx) {
+        schedulerTimer = setTimeout(scheduleMore, 100);
+      }
     }
 
     scheduleMore();
