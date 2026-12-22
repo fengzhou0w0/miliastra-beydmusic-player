@@ -1285,8 +1285,8 @@
   });
 
   playPauseBtn.addEventListener('click', () => {
-    if (window.BeydMashup && window.BeydMashup.isPlaying()) {
-      window.BeydMashup.stop();
+    if (window.BeydMashup && window.BeydMashup.hasActiveSession()) {
+      window.BeydMashup.togglePlayPause();
       return;
     }
     const t = getSelectedTrack();
@@ -1304,7 +1304,7 @@
   });
 
   stopBtn.addEventListener('click', () => {
-    if (window.BeydMashup && window.BeydMashup.isPlaying()) {
+    if (window.BeydMashup && window.BeydMashup.hasActiveSession()) {
       window.BeydMashup.stop();
       return;
     }
@@ -1388,6 +1388,10 @@
   });
 
   seekBar.addEventListener('input', () => {
+    if (window.BeydMashup && window.BeydMashup.hasActiveSession()) {
+      window.BeydMashup.onSeekInput(Number(seekBar.value) / 1000);
+      return;
+    }
     isSeeking = true;
     const t = getSelectedTrack();
     if (!t) return;
@@ -1395,6 +1399,10 @@
   });
 
   seekBar.addEventListener('change', () => {
+    if (window.BeydMashup && window.BeydMashup.hasActiveSession()) {
+      window.BeydMashup.onSeekCommit(Number(seekBar.value) / 1000);
+      return;
+    }
     isSeeking = false;
     const t = getSelectedTrack();
     if (!t) return;

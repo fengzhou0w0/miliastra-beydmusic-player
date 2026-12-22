@@ -2,7 +2,6 @@
   'use strict';
 
   const STORAGE_MASHUPS_KEY = 'beydmusic_mashups_v1';
-  const CHUNK_FRAMES = 375;
 
   const mashupToggleBtn = document.getElementById('mashupToggleBtn');
   const metaHeader = document.getElementById('metaHeader');
@@ -29,21 +28,23 @@
   let mashups = loadMashups();
   let activeId = mashups.length > 0 ? mashups[0].id : null;
 
-  // 播放状态
-  let sessionId = 0;
-  let activeSegToken = 0;
-  let playing = false;
+  // 单一 AudioBuffer 播放引擎状态（彻底杜绝跨段串流与噪音）
+  let buildToken = 0;
+  let isActiveSession = false; // 是否处于拼好歌/片段会话（含暂停态）
+  let isPlaying = false;
+  let isPaused = false;
+  let isSeeking = false;
   let playMode = 'none'; // 'none' | 'single' | 'all'
-  let playingSegId = null;
-  let activeSources = [];
-  let segGainNode = null;
-  let schedulerTimer = null;
+  let activeMashupTitle = '';
+  let currentBuffer = null; // AudioBuffer | null（释放时置 null 回收内存）
+  let currentSource = null; // AudioBufferSourceNode | null
+  let currentGain = null; // GainNode | null
+  let timeline = []; // [{ segId, name, startOut, endOut, index, total }]
+  let totalDur = 0;
+  let offsetSec = 0; // 当前已播放偏移（暂停/seek 时锚点）
+  let startedCtxTime = 0;
   let progressTimer = null;
-  let totalPlanDur = 0;
-  let planElapsedBeforeSeg = 0;
-  let segStartCtxTime = 0;
-  let currentQueue = [];
-  let currentQueueIdx = 0;
+  let playingSegId = null;
 
   function genId() {
     return 'm_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
@@ -153,35 +154,273 @@
     mashupPickerBtn.setAttribute('aria-expanded', String(pickerOpen));
   }
 
-  function stopMashupPlay(resetPlayerUi = true) {
-    sessionId++;
-    activeSegToken++;
-    if (schedulerTimer) { clearTimeout(schedulerTimer); schedulerTimer = null; }
-    if (progressTimer) { clearInterval(progressTimer); progressTimer = null; }
-    for (const src of activeSources) {
-      try { src.stop(); } catch (_) {}
-      try { src.disconnect(); } catch (_) {}
+  // ===== 内存回收辅助 =====
+  function detachSourceNode() {
+    if (currentSource) {
+      try { currentSource.onended = null; } catch (_) {}
+      try { currentSource.stop(); } catch (_) {}
+      try { currentSource.disconnect(); } catch (_) {}
+      currentSource = null;
     }
-    activeSources = [];
-    if (segGainNode) {
-      try { segGainNode.disconnect(); } catch (_) {}
-      segGainNode = null;
+    if (currentGain) {
+      try { currentGain.disconnect(); } catch (_) {}
+      currentGain = null;
     }
+  }
 
-    const wasPlaying = playing;
-    playing = false;
+  function stopProgressLoop() {
+    if (progressTimer) {
+      clearInterval(progressTimer);
+      progressTimer = null;
+    }
+  }
+
+  function releaseAllAudio() {
+    buildToken++;
+    stopProgressLoop();
+    detachSourceNode();
+    currentBuffer = null;
+    timeline = [];
+    totalDur = 0;
+    offsetSec = 0;
+    isPlaying = false;
+    isPaused = false;
+    isActiveSession = false;
+    isSeeking = false;
     playMode = 'none';
     playingSegId = null;
+  }
+
+  function stopMashupPlay(resetPlayerUi = true) {
+    const prevDur = totalDur;
+    const hadSession = isActiveSession || isPlaying;
+    releaseAllAudio();
 
     const b = bridge();
     if (b) {
       b.setPlayerLocked(false);
-      if (resetPlayerUi && wasPlaying) {
-        b.setPlayerDisplay({ stateText: '已停止', playing: false, curSec: 0, durSec: totalPlanDur });
+      if (resetPlayerUi && hadSession) {
+        b.setPlayerDisplay({ stateText: '已停止', playing: false, curSec: 0, durSec: prevDur });
       }
     }
     updatePlayingHighlights();
     updateHeaderState();
+  }
+
+  // ===== 预解码并拼接成单一 AudioBuffer（不做淡入淡出） =====
+  async function decodeSegmentToPCM(track, startSec, endSec, speed, volumePct, token) {
+    const b = bridge();
+    const s = track.stream;
+    const frameRate = s.sampleRate / s.samplesPerFrame;
+    const startFrame = Math.max(0, Math.min(s.totalFrames - 1, Math.floor(startSec * frameRate)));
+    const endFrame = Math.max(startFrame + 1, Math.min(s.totalFrames, Math.ceil(endSec * frameRate)));
+    const frameCount = endFrame - startFrame;
+
+    // 一次性读取本片段原始字节（临时 Uint8Array，解码完立即释放）
+    const startByte = s.dataOff + startFrame * s.blockAlign;
+    const byteLen = frameCount * s.blockAlign;
+    const rawBuf = await s.file.slice(startByte, startByte + byteLen).arrayBuffer();
+    if (token !== buildToken) return null;
+
+    const bytes = new Uint8Array(rawBuf);
+    const rawSampleCount = frameCount * s.samplesPerFrame;
+    const decL = new Float32Array(rawSampleCount);
+    const decR = s.channels > 1 ? new Float32Array(rawSampleCount) : decL;
+    const tmp = new Float32Array(s.samplesPerFrame);
+
+    for (let f = 0; f < frameCount; f++) {
+      const baseOff = f * s.blockAlign;
+      const dstOff = f * s.samplesPerFrame;
+      b.decodeChannelFrame(bytes, baseOff, s.frameSize, s.samplesPerFrame, tmp);
+      decL.set(tmp, dstOff);
+      if (s.channels > 1) {
+        b.decodeChannelFrame(bytes, baseOff + s.frameSize, s.frameSize, s.samplesPerFrame, tmp);
+        decR.set(tmp, dstOff);
+      }
+    }
+
+    // 精确裁剪到 [startSec, endSec] 对应的采样区间
+    const exactStartSample = Math.max(0, Math.min(rawSampleCount - 1, Math.floor((startSec - startFrame / frameRate) * s.sampleRate)));
+    const exactEndSample = Math.max(exactStartSample + 1, Math.min(rawSampleCount, Math.ceil((endSec - startFrame / frameRate) * s.sampleRate)));
+    const srcLen = exactEndSample - exactStartSample;
+
+    const rate = Math.max(0.5, Math.min(2.0, Number(speed) || 1));
+    const gain = Math.max(0, Math.min(1.5, (Number(volumePct) ?? 100) / 100));
+    const outLen = Math.max(1, Math.round(srcLen / rate));
+
+    const outL = new Float32Array(outLen);
+    const outR = new Float32Array(outLen);
+
+    // 线性重采样 + 音量缩放 + 限幅 [-1, 1]（无淡入淡出）
+    for (let i = 0; i < outLen; i++) {
+      const srcPos = exactStartSample + i * rate;
+      const idx0 = Math.floor(srcPos);
+      const idx1 = Math.min(rawSampleCount - 1, idx0 + 1);
+      const frac = srcPos - idx0;
+
+      let l = (decL[idx0] + (decL[idx1] - decL[idx0]) * frac) * gain;
+      let r = (decR[idx0] + (decR[idx1] - decR[idx0]) * frac) * gain;
+      if (l > 1) l = 1; else if (l < -1) l = -1;
+      if (r > 1) r = 1; else if (r < -1) r = -1;
+      outL[i] = l;
+      outR[i] = r;
+    }
+
+    return { outL, outR, sampleRate: s.sampleRate };
+  }
+
+  async function buildMergedBuffer(segs, token) {
+    const b = bridge();
+    const ctx = b.ensureAudioCtx();
+    const pieces = [];
+    const newTimeline = [];
+    let totalSamples = 0;
+    let targetSr = 48000;
+
+    for (let i = 0; i < segs.length; i++) {
+      const seg = segs[i];
+      const t = b.getTrackByWemId(seg.wemId);
+      if (!t || !t.stream) {
+        throw new Error('请先在顶部「选择原神目录」关联本地音频');
+      }
+      if (i === 0) targetSr = t.stream.sampleRate;
+
+      const sDur = t.stream.duration;
+      const st = Math.max(0, Math.min(sDur, Number(seg.startSec) || 0));
+      const ed = Math.max(st + 0.05, Math.min(sDur, Number(seg.endSec) || sDur));
+      const pcm = await decodeSegmentToPCM(t, st, ed, seg.speed, seg.volume, token);
+      if (!pcm || token !== buildToken) return null;
+
+      const startOut = totalSamples / targetSr;
+      totalSamples += pcm.outL.length;
+      const endOut = totalSamples / targetSr;
+
+      pieces.push(pcm);
+      newTimeline.push({
+        segId: seg.id,
+        name: t.name,
+        startOut,
+        endOut,
+        index: i + 1,
+        total: segs.length
+      });
+    }
+
+    if (totalSamples <= 0 || token !== buildToken) return null;
+
+    // 写入单一 AudioBuffer 后立即释放所有 pieces 引用
+    const merged = ctx.createBuffer(2, totalSamples, targetSr);
+    const chL = merged.getChannelData(0);
+    const chR = merged.getChannelData(1);
+    let writePos = 0;
+    for (let i = 0; i < pieces.length; i++) {
+      chL.set(pieces[i].outL, writePos);
+      chR.set(pieces[i].outR, writePos);
+      writePos += pieces[i].outL.length;
+      pieces[i] = null; // 主动解除引用，方便 GC 回收
+    }
+
+    return { buffer: merged, timeline: newTimeline, duration: totalSamples / targetSr };
+  }
+
+  function findTimelineEntry(sec) {
+    for (let i = 0; i < timeline.length; i++) {
+      const e = timeline[i];
+      if (sec >= e.startOut && sec < e.endOut) return e;
+    }
+    return timeline.length > 0 ? timeline[timeline.length - 1] : null;
+  }
+
+  function getCurrentSec() {
+    if (!isActiveSession) return 0;
+    if (!isPlaying) return offsetSec;
+    const b = bridge();
+    if (!b) return offsetSec;
+    const ctx = b.ensureAudioCtx();
+    return Math.max(0, Math.min(totalDur, offsetSec + (ctx.currentTime - startedCtxTime)));
+  }
+
+  function startSourceAt(sec) {
+    const b = bridge();
+    if (!b || !currentBuffer) return;
+    const ctx = b.ensureAudioCtx();
+    const myToken = buildToken;
+
+    detachSourceNode();
+    const clamped = Math.max(0, Math.min(totalDur, sec));
+    offsetSec = clamped;
+    startedCtxTime = ctx.currentTime;
+
+    const gain = ctx.createGain();
+    gain.gain.value = 1.0; // 音量已在合并 AudioBuffer 时按片段精确烘焙
+    gain.connect(ctx.destination);
+    currentGain = gain;
+
+    const src = ctx.createBufferSource();
+    src.buffer = currentBuffer;
+    src.connect(gain);
+    currentSource = src;
+
+    src.onended = () => {
+      if (myToken !== buildToken || currentSource !== src) return;
+      detachSourceNode();
+      stopProgressLoop();
+      isPlaying = false;
+      isPaused = false;
+      offsetSec = 0;
+      playingSegId = null;
+      b.setPlayerLocked(false);
+      b.setPlayerDisplay({ stateText: '播放完成', playing: false, curSec: 0, durSec: totalDur });
+      updatePlayingHighlights();
+      updateHeaderState();
+    };
+
+    isPlaying = true;
+    isPaused = false;
+    src.start(0, clamped);
+    startProgressLoop();
+    syncDisplayAt(clamped);
+    updateHeaderState();
+  }
+
+  function syncDisplayAt(cur) {
+    const b = bridge();
+    if (!b) return;
+    const entry = findTimelineEntry(cur);
+    if (entry) {
+      const changedSeg = playingSegId !== entry.segId;
+      playingSegId = entry.segId;
+      if (changedSeg) updatePlayingHighlights();
+      if (playMode === 'all') {
+        b.setPlayerDisplay({
+          title: `${activeMashupTitle} · ${entry.name}`,
+          stateText: `片段 ${entry.index}/${entry.total}`,
+          playing: isPlaying,
+          curSec: cur,
+          durSec: totalDur,
+          themeColor: '#5ec29d'
+        });
+      } else {
+        b.setPlayerDisplay({
+          title: entry.name,
+          stateText: isPlaying ? '片段试听' : '已暂停',
+          playing: isPlaying,
+          curSec: cur,
+          durSec: totalDur,
+          themeColor: '#5ec29d'
+        });
+      }
+    } else {
+      b.setPlayerDisplay({ curSec: cur, durSec: totalDur });
+    }
+  }
+
+  function startProgressLoop() {
+    stopProgressLoop();
+    progressTimer = setInterval(() => {
+      if (!isPlaying || isSeeking) return;
+      syncDisplayAt(getCurrentSec());
+    }, 100);
   }
 
   function updateHeaderState() {
@@ -189,7 +428,7 @@
     mashupPickerLabel.textContent = m ? m.name : '选择或新建拼好歌';
     const hasSegs = Boolean(m && m.segments.length > 0);
     mashupPlayAllBtn.disabled = !hasSegs;
-    const playingAll = playing && playMode === 'all';
+    const playingAll = isPlaying && playMode === 'all';
     mashupPlayAllBtn.textContent = playingAll ? '⏹' : '▶';
     mashupPlayAllBtn.title = playingAll ? '停止拼好歌' : '播放拼好歌';
     mashupNameInput.disabled = !m;
@@ -200,7 +439,7 @@
   function updatePlayingHighlights() {
     const cards = mashupSegmentsEl.querySelectorAll('.seg-card');
     cards.forEach(card => {
-      const hit = playing && card.dataset.segId === playingSegId;
+      const hit = isPlaying && card.dataset.segId === playingSegId;
       card.classList.toggle('is-playing', hit);
       const btn = card.querySelector('.seg-play-btn');
       if (btn) {
@@ -210,165 +449,58 @@
     });
   }
 
-  async function startSegmentPlayback(seg, session, onFinished) {
-    const b = bridge();
-    if (!b) return;
-    const t = b.getTrackByWemId(seg.wemId);
-    if (!t || !t.stream) {
-      b.showToast('请先在顶部「选择原神目录」关联本地音频');
-      stopMashupPlay(true);
-      return;
-    }
-
-    // 取消上一个片段的定时器，避免跨片段并发串流导致读错偏移产生电流声
-    if (schedulerTimer) { clearTimeout(schedulerTimer); schedulerTimer = null; }
-    const mySegToken = ++activeSegToken;
-
-    const s = t.stream;
-    const ctx = b.ensureAudioCtx();
-    if (ctx.state === 'suspended') await ctx.resume();
-    if (!playing || session !== sessionId || mySegToken !== activeSegToken) return;
-
-    const localRate = Math.max(0.5, Math.min(2.0, Number(seg.speed) || 1));
-    const localVol = Math.max(0, Math.min(1.5, (Number(seg.volume) ?? 100) / 100));
-    const localStartSec = Math.max(0, Math.min(s.duration, Number(seg.startSec) || 0));
-    const localEndSec = Math.max(localStartSec + 0.05, Math.min(s.duration, Number(seg.endSec) || s.duration));
-
-    const frameRate = s.sampleRate / s.samplesPerFrame;
-    let localFrameIdx = Math.min(s.totalFrames, Math.floor(localStartSec * frameRate));
-    const localEndFrameIdx = Math.min(s.totalFrames, Math.ceil(localEndSec * frameRate));
-    if (localEndFrameIdx <= localFrameIdx) {
-      onFinished();
-      return;
-    }
-
-    if (segGainNode) {
-      try { segGainNode.disconnect(); } catch (_) {}
-    }
-    const localGain = ctx.createGain();
-    localGain.gain.value = localVol;
-    localGain.connect(ctx.destination);
-    segGainNode = localGain;
-
-    const localSources = [];
-    let localScheduledEnd = ctx.currentTime;
-    let finished = false;
-
-    playingSegId = seg.id;
-    segStartCtxTime = ctx.currentTime;
-    updatePlayingHighlights();
-
-    async function scheduleMore() {
-      if (!playing || session !== sessionId || mySegToken !== activeSegToken || finished) return;
-      if (localScheduledEnd - ctx.currentTime < 1.5 && localFrameIdx < localEndFrameIdx) {
-        const framesToRead = Math.min(CHUNK_FRAMES, localEndFrameIdx - localFrameIdx);
-        const startByte = s.dataOff + localFrameIdx * s.blockAlign;
-        const rawBuf = await s.file.slice(startByte, startByte + framesToRead * s.blockAlign).arrayBuffer();
-        if (!playing || session !== sessionId || mySegToken !== activeSegToken || finished) return;
-
-        const bytes = new Uint8Array(rawBuf);
-        const totalSamples = framesToRead * s.samplesPerFrame;
-        const audioBuf = ctx.createBuffer(s.channels, totalSamples, s.sampleRate);
-        const tmp = new Float32Array(s.samplesPerFrame);
-        for (let ch = 0; ch < s.channels; ch++) {
-          const chData = audioBuf.getChannelData(ch);
-          for (let f = 0; f < framesToRead; f++) {
-            b.decodeChannelFrame(bytes, f * s.blockAlign + ch * s.frameSize, s.frameSize, s.samplesPerFrame, tmp);
-            chData.set(tmp, f * s.samplesPerFrame);
-          }
-        }
-
-        const src = ctx.createBufferSource();
-        src.buffer = audioBuf;
-        src.playbackRate.value = localRate;
-        src.connect(localGain);
-        const startAt = Math.max(localScheduledEnd, ctx.currentTime + 0.02);
-        src.start(startAt);
-        activeSources.push(src);
-        localSources.push(src);
-        src.onended = () => {
-          const gIdx = activeSources.indexOf(src);
-          if (gIdx >= 0) activeSources.splice(gIdx, 1);
-          const lIdx = localSources.indexOf(src);
-          if (lIdx >= 0) localSources.splice(lIdx, 1);
-          if (
-            !finished &&
-            playing &&
-            session === sessionId &&
-            mySegToken === activeSegToken &&
-            localFrameIdx >= localEndFrameIdx &&
-            localSources.length === 0
-          ) {
-            finished = true;
-            if (schedulerTimer) { clearTimeout(schedulerTimer); schedulerTimer = null; }
-            onFinished();
-          }
-        };
-        localScheduledEnd = startAt + (audioBuf.duration / localRate);
-        localFrameIdx += framesToRead;
-      }
-      if (playing && session === sessionId && mySegToken === activeSegToken && !finished && localFrameIdx < localEndFrameIdx) {
-        schedulerTimer = setTimeout(scheduleMore, 100);
-      }
-    }
-
-    scheduleMore();
-  }
-
-  function startProgressLoop(ctx) {
-    const b = bridge();
-    if (progressTimer) clearInterval(progressTimer);
-    progressTimer = setInterval(() => {
-      if (!playing || !b) return;
-      const segElapsed = Math.max(0, ctx.currentTime - segStartCtxTime);
-      const curTotal = Math.min(totalPlanDur, planElapsedBeforeSeg + segElapsed);
-      b.setPlayerDisplay({ curSec: curTotal, durSec: totalPlanDur });
-    }, 120);
-  }
-
-  function playSingleSegment(seg) {
+  // ===== 对外播放操作 =====
+  async function playSingleSegment(seg) {
     const b = bridge();
     if (!b || !b.isDirLoaded()) {
       b && b.showToast('请先在顶部「选择原神目录」关联本地音频');
       return;
     }
-    if (playing && playMode === 'single' && playingSegId === seg.id) {
+    if (isPlaying && playMode === 'single' && playingSegId === seg.id) {
       stopMashupPlay(true);
       return;
     }
-    b.stopMainPlayback();
-    stopMashupPlay(false);
 
-    // 单片段试听使用当前播放模块的音量与倍速并同步回记录
+    b.stopMainPlayback();
+    releaseAllAudio();
+
     seg.volume = b.getVolumePct();
     seg.speed = b.getPlaybackRate();
     saveMashups();
 
-    const session = sessionId;
-    playing = true;
+    const myToken = buildToken;
     playMode = 'single';
-    totalPlanDur = getSegPlayDur(seg);
-    planElapsedBeforeSeg = 0;
-
+    isActiveSession = true;
+    activeMashupTitle = '';
     const t = b.getTrackByWemId(seg.wemId);
     b.setPlayerLocked(false);
     b.setPlayerDisplay({
       title: t ? t.name : String(seg.wemId),
-      stateText: '片段试听',
-      playing: true,
+      stateText: '正在解码…',
+      playing: false,
       curSec: 0,
-      durSec: totalPlanDur,
-      themeColor: '#d9b56c'
+      durSec: getSegPlayDur(seg),
+      themeColor: '#5ec29d'
     });
     updateHeaderState();
-    startProgressLoop(b.ensureAudioCtx());
 
-    startSegmentPlayback(seg, session, () => {
+    try {
+      const ctx = b.ensureAudioCtx();
+      if (ctx.state === 'suspended') await ctx.resume();
+      const built = await buildMergedBuffer([seg], myToken);
+      if (!built || myToken !== buildToken) return;
+      currentBuffer = built.buffer;
+      timeline = built.timeline;
+      totalDur = built.duration;
+      startSourceAt(0);
+    } catch (err) {
+      if (myToken !== buildToken) return;
       stopMashupPlay(true);
-    });
+      b.showToast(err ? err.message : '片段解码失败');
+    }
   }
 
-  function playFullMashup() {
+  async function playFullMashup() {
     const b = bridge();
     const m = getActiveMashup();
     if (!b || !m || m.segments.length === 0) return;
@@ -376,58 +508,92 @@
       b.showToast('请先在顶部「选择原神目录」关联本地音频');
       return;
     }
-    if (playing && playMode === 'all') {
+    if (isPlaying && playMode === 'all') {
       stopMashupPlay(true);
       return;
     }
+
     b.stopMainPlayback();
-    stopMashupPlay(false);
+    releaseAllAudio();
 
-    const session = sessionId;
-    playing = true;
+    const myToken = buildToken;
     playMode = 'all';
-    currentQueue = m.segments.slice();
-    currentQueueIdx = 0;
-    totalPlanDur = getMashupTotalDur(m);
-    planElapsedBeforeSeg = 0;
-
-    // 播放整首拼好歌时，禁止调整播放模块的音量和倍速
+    isActiveSession = true;
+    activeMashupTitle = m.name;
     b.setPlayerLocked(true);
     b.setPlayerDisplay({
       title: m.name,
-      stateText: '拼好歌播放中',
-      playing: true,
+      stateText: '正在合并音频…',
+      playing: false,
       curSec: 0,
-      durSec: totalPlanDur,
-      themeColor: '#d9b56c'
+      durSec: getMashupTotalDur(m),
+      themeColor: '#5ec29d'
     });
     updateHeaderState();
-    startProgressLoop(b.ensureAudioCtx());
 
-    function playNext() {
-      if (!playing || session !== sessionId) return;
-      if (currentQueueIdx >= currentQueue.length) {
-        stopMashupPlay(true);
-        b.showToast(`试听完成：${m.name}`);
-        return;
-      }
-      const seg = currentQueue[currentQueueIdx];
-      const t = b.getTrackByWemId(seg.wemId);
-      b.setPlayerDisplay({
-        title: `${m.name} · ${t ? t.name : seg.wemId}`,
-        stateText: `片段 ${currentQueueIdx + 1}/${currentQueue.length}`,
-        playing: true
-      });
-      startSegmentPlayback(seg, session, () => {
-        planElapsedBeforeSeg += getSegPlayDur(seg);
-        currentQueueIdx++;
-        playNext();
-      });
+    try {
+      const ctx = b.ensureAudioCtx();
+      if (ctx.state === 'suspended') await ctx.resume();
+      const built = await buildMergedBuffer(m.segments.slice(), myToken);
+      if (!built || myToken !== buildToken) return;
+      currentBuffer = built.buffer;
+      timeline = built.timeline;
+      totalDur = built.duration;
+      startSourceAt(0);
+    } catch (err) {
+      if (myToken !== buildToken) return;
+      stopMashupPlay(true);
+      b.showToast(err ? err.message : '拼好歌合并失败');
     }
-
-    playNext();
   }
 
+  function togglePlayPause() {
+    if (!isActiveSession || !currentBuffer) return false;
+    const b = bridge();
+    if (isPlaying) {
+      offsetSec = getCurrentSec();
+      detachSourceNode();
+      stopProgressLoop();
+      isPlaying = false;
+      isPaused = true;
+      if (b) {
+        b.setPlayerDisplay({ stateText: '已暂停', playing: false, curSec: offsetSec, durSec: totalDur });
+      }
+      updatePlayingHighlights();
+      updateHeaderState();
+    } else {
+      startSourceAt(offsetSec);
+    }
+    return true;
+  }
+
+  function onSeekInput(ratio) {
+    if (!isActiveSession) return false;
+    isSeeking = true;
+    const target = Math.max(0, Math.min(totalDur, ratio * totalDur));
+    const b = bridge();
+    if (b) b.setPlayerDisplay({ curSec: target, durSec: totalDur });
+    return true;
+  }
+
+  function onSeekCommit(ratio) {
+    if (!isActiveSession) return false;
+    isSeeking = false;
+    const target = Math.max(0, Math.min(totalDur, ratio * totalDur));
+    if (!currentBuffer) return true;
+    if (isPlaying) {
+      startSourceAt(target);
+    } else {
+      offsetSec = target;
+      isPaused = true;
+      syncDisplayAt(target);
+      const b = bridge();
+      if (b) b.setPlayerDisplay({ stateText: '已暂停', playing: false, curSec: target, durSec: totalDur });
+    }
+    return true;
+  }
+
+  // ===== UI 渲染 =====
   function renderPickerMenu() {
     mashupPickerList.innerHTML = '';
     if (mashups.length === 0) {
@@ -526,10 +692,9 @@
       const maxDur = getTrackMaxDur(seg.wemId);
 
       const card = document.createElement('div');
-      card.className = 'seg-card' + (playing && playingSegId === seg.id ? ' is-playing' : '');
+      card.className = 'seg-card' + (isPlaying && playingSegId === seg.id ? ' is-playing' : '');
       card.dataset.segId = seg.id;
 
-      // Top row: #idx, name, duration/vol/speed pill, play, up, down, delete
       const top = document.createElement('div');
       top.className = 'seg-top';
 
@@ -549,8 +714,8 @@
       const playBtn = document.createElement('button');
       playBtn.type = 'button';
       playBtn.className = 'btn-tri-play seg-play-btn';
-      playBtn.textContent = (playing && playingSegId === seg.id) ? '⏹' : '▶';
-      playBtn.title = (playing && playingSegId === seg.id) ? '停止' : '试听该片段';
+      playBtn.textContent = (isPlaying && playingSegId === seg.id) ? '⏹' : '▶';
+      playBtn.title = (isPlaying && playingSegId === seg.id) ? '停止' : '试听该片段';
       playBtn.addEventListener('click', () => playSingleSegment(seg));
 
       const upBtn = document.createElement('button');
@@ -561,6 +726,7 @@
       upBtn.disabled = idx === 0;
       upBtn.addEventListener('click', () => {
         if (idx === 0) return;
+        stopMashupPlay(true);
         [m.segments[idx - 1], m.segments[idx]] = [m.segments[idx], m.segments[idx - 1]];
         saveMashups();
         renderEditor();
@@ -574,6 +740,7 @@
       downBtn.disabled = idx === m.segments.length - 1;
       downBtn.addEventListener('click', () => {
         if (idx >= m.segments.length - 1) return;
+        stopMashupPlay(true);
         [m.segments[idx], m.segments[idx + 1]] = [m.segments[idx + 1], m.segments[idx]];
         saveMashups();
         renderEditor();
@@ -585,7 +752,7 @@
       delBtn.textContent = '✕';
       delBtn.title = '删除片段';
       delBtn.addEventListener('click', () => {
-        if (playingSegId === seg.id) stopMashupPlay(true);
+        stopMashupPlay(true);
         m.segments.splice(idx, 1);
         saveMashups();
         renderAll();
@@ -593,7 +760,6 @@
 
       top.append(idxEl, nameEl, metaPill, playBtn, upBtn, downBtn, delBtn);
 
-      // Range rows: start & end with both input and slider
       const rangeGrid = document.createElement('div');
       rangeGrid.className = 'seg-range-grid';
 
@@ -710,9 +876,7 @@
     const b = bridge();
     if (!track) return;
     let m = getActiveMashup();
-    if (!m) {
-      m = createMashup();
-    }
+    if (!m) m = createMashup();
     const maxDur = getTrackMaxDur(track.wemId);
     m.segments.push({
       id: genId(),
@@ -789,11 +953,15 @@
 
   window.BeydMashup = {
     isOpen: () => isOpen,
-    isPlaying: () => playing,
+    isPlaying: () => isPlaying,
+    hasActiveSession: () => isActiveSession,
+    togglePlayPause,
+    onSeekInput,
+    onSeekCommit,
     open: () => setOpen(true),
     close: () => setOpen(false),
     stop: () => stopMashupPlay(true),
-    stopIfPlaying: () => { if (playing) stopMashupPlay(false); },
+    stopIfPlaying: () => { if (isActiveSession) stopMashupPlay(false); },
     addSegment,
     refresh: () => { if (isOpen) renderAll(); }
   };
