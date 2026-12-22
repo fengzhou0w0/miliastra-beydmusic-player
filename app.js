@@ -61,6 +61,7 @@
   const filterGroupsEl = document.getElementById('filterGroups');
   const trackListScroll = document.getElementById('trackListScroll');
   const metaFields = document.getElementById('metaFields');
+  const neteaseBtn = document.getElementById('neteaseBtn');
   const playerCard = document.querySelector('.player-card');
   const playerTitle = document.getElementById('playerTitle');
   const playerState = document.getElementById('playerState');
@@ -943,22 +944,17 @@
     const t = getSelectedTrack();
     metaFields.innerHTML = '';
     if (!t) {
+      neteaseBtn.hidden = true;
       playerTitle.textContent = '请选择曲目';
       durTimeEl.textContent = '00:00';
       return;
     }
 
     if (t.songUrl) {
-      const linkRow = document.createElement('div');
-      linkRow.className = 'meta-link-row';
-      const linkBtn = document.createElement('a');
-      linkBtn.className = 'btn-netease';
-      linkBtn.href = t.songUrl;
-      linkBtn.target = '_blank';
-      linkBtn.rel = 'noopener noreferrer';
-      linkBtn.textContent = '打开网易云音乐发布页 ↗';
-      linkRow.appendChild(linkBtn);
-      metaFields.appendChild(linkRow);
+      neteaseBtn.href = t.songUrl;
+      neteaseBtn.hidden = false;
+    } else {
+      neteaseBtn.hidden = true;
     }
 
     const fields = [

@@ -46,9 +46,10 @@
     </header>
 
     <main class="workspace">
-      <!-- 左栏：搜索 + 标签页 + 歌曲列表 -->
+      <!-- 左栏：歌曲列表 + 搜索 + 标签页 + 曲目 -->
       <section class="panel list-panel" aria-label="歌曲列表">
         <div class="panel-header list-header">
+          <h2 class="panel-title">歌曲列表</h2>
           <div class="search-box">
             <input
               id="searchInput"
@@ -89,6 +90,14 @@
       <aside class="panel meta-panel" aria-label="歌曲信息">
         <div class="panel-header meta-header">
           <h2 class="panel-title">歌曲信息</h2>
+          <a
+            id="neteaseBtn"
+            class="btn-netease-head"
+            href="#"
+            target="_blank"
+            rel="noopener noreferrer"
+            hidden
+          >打开网易云发布页 ↗</a>
         </div>
 
         <div class="panel-body meta-body">
