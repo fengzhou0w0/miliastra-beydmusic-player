@@ -180,19 +180,19 @@ html, body {
   border-radius: var(--radius-sm);
   font-size: 12.5px;
   font-weight: 600;
-  color: #ffc2bc;
-  background: rgba(212, 60, 51, 0.18);
-  border: 1px solid rgba(229, 86, 77, 0.5);
+  color: var(--accent-hover);
+  background: var(--accent-soft);
+  border: 1px solid var(--border-strong);
   white-space: nowrap;
 }
 
 .btn-mode:hover {
-  color: #ffffff;
-  background: rgba(212, 60, 51, 0.36);
-  border-color: rgba(242, 114, 105, 0.8);
+  color: #16181f;
+  background: linear-gradient(135deg, #f0d49a, #d5af64);
+  border-color: transparent;
 }
 
-/* Cloud playback mode - NetEase Cloud Music red theme for headers */
+/* Cloud playback mode - NetEase Cloud Music red theme for headers & buttons */
 body.is-cloud-mode .app-header {
   background: linear-gradient(125deg, rgba(212, 60, 51, 0.38), rgba(164, 38, 32, 0.22) 55%, rgba(28, 22, 26, 0.95));
   border-color: rgba(235, 96, 86, 0.6);
@@ -218,16 +218,29 @@ body.is-cloud-mode .panel-title {
   color: #ffc5bf;
 }
 
-body.is-cloud-mode .btn-mode {
-  color: #f6dfab;
-  background: rgba(217, 181, 108, 0.18);
-  border-color: rgba(235, 200, 120, 0.52);
+body.is-cloud-mode .btn-mode,
+body.is-cloud-mode .btn-ghost-blue,
+body.is-cloud-mode .btn-netease-head {
+  color: #ffd1cc;
+  background: rgba(212, 60, 51, 0.2);
+  border-color: rgba(235, 98, 88, 0.56);
 }
 
-body.is-cloud-mode .btn-mode:hover {
-  color: #16181f;
-  background: linear-gradient(135deg, #f0d49a, #d5af64);
+body.is-cloud-mode .btn-mode:hover,
+body.is-cloud-mode .btn-ghost-blue:hover,
+body.is-cloud-mode .btn-ghost-blue.is-active,
+body.is-cloud-mode .btn-netease-head:hover {
+  color: #ffffff;
+  background: linear-gradient(135deg, #e8554c, #be2d24);
   border-color: transparent;
+}
+
+body.is-cloud-mode .help-popover {
+  border-color: rgba(235, 98, 88, 0.52);
+}
+
+body.is-cloud-mode .help-title {
+  color: #ffc5bf;
 }
 
 /* Buttons */
@@ -326,17 +339,18 @@ button:disabled {
   justify-content: center;
   border-radius: var(--radius-sm);
   font-size: 12.5px;
-  color: #9ec0ea;
-  background: rgba(120, 164, 216, 0.14);
-  border: 1px solid rgba(120, 164, 216, 0.4);
+  font-weight: 500;
+  color: var(--accent-hover);
+  background: var(--accent-soft);
+  border: 1px solid var(--border-strong);
   white-space: nowrap;
 }
 
 .btn-ghost-blue:hover,
 .btn-ghost-blue.is-active {
-  color: #e6f0fc;
-  background: rgba(120, 164, 216, 0.28);
-  border-color: rgba(146, 187, 235, 0.72);
+  color: #16181f;
+  background: linear-gradient(135deg, #f0d49a, #d5af64);
+  border-color: transparent;
 }
 
 .help-popover {
