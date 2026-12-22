@@ -38,7 +38,7 @@
 
   const CHUNK_FRAMES = 375;
   const LOOP_MODES = ['list', 'shuffle', 'single', 'none'];
-  const LOOP_LABELS = { list: '列表循环↻', shuffle: '乱序循环⇄', single: '单曲循环↺', none: '播完停止→' };
+  const LOOP_LABELS = { list: '列表循环 ↻', shuffle: '乱序循环 ⇄', single: '单曲循环 ↺', none: '播完停止 →' };
   const LOOP_TITLES = { list: '循环模式：列表循环', shuffle: '循环模式：乱序循环', single: '循环模式：单曲循环', none: '循环模式：播完停止' };
 
   // DOM 引用
