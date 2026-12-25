@@ -68,7 +68,7 @@
                   startSec: Math.max(0, Number(s.startSec) || 0),
                   endSec: Math.max(0, Number(s.endSec) || 0),
                   volume: Number.isFinite(Number(s.volume)) ? Math.max(0, Math.min(100, Number(s.volume))) : 100,
-                  speed: Number.isFinite(Number(s.speed)) ? Number(s.speed) : 1.0
+                  speed: Number.isFinite(Number(s.speed)) ? Math.max(0.5, Math.min(2.0, Number(s.speed))) : 1.0
                 }))
             : []
         }));
@@ -80,7 +80,10 @@
   function saveMashups() {
     try {
       localStorage.setItem(STORAGE_MASHUPS_KEY, JSON.stringify(mashups));
-    } catch (_) {}
+    } catch (_) {
+      const b = bridge();
+      if (b && b.showToast) b.showToast('拼好歌保存失败：浏览器存储空间不足或已禁用');
+    }
   }
 
   function fmtTime(sec) {
@@ -121,7 +124,9 @@
     return String(s ?? '')
       .replace(/&/g, '&amp;')
       .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;');
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
   }
 
   function getActiveMashup() {
@@ -207,14 +212,33 @@
     updateHeaderState();
   }
 
-  // ===== 预解码并拼接成单一 AudioBuffer（不做淡入淡出） =====
-  async function decodeSegmentToPCM(track, startSec, endSec, speed, volumePct, token) {
-    const b = bridge();
+  function invalidateActiveBuffer() {
+    if (isActiveSession) stopMashupPlay(true);
+  }
+
+  function computeSegmentPlan(track, startSec, endSec, speed, targetSr) {
     const s = track.stream;
     const frameRate = s.sampleRate / s.samplesPerFrame;
     const startFrame = Math.max(0, Math.min(s.totalFrames - 1, Math.floor(startSec * frameRate)));
     const endFrame = Math.max(startFrame + 1, Math.min(s.totalFrames, Math.ceil(endSec * frameRate)));
     const frameCount = endFrame - startFrame;
+    const rawSampleCount = frameCount * s.samplesPerFrame;
+    const exactStartSample = Math.max(0, Math.min(rawSampleCount - 1, Math.floor((startSec - startFrame / frameRate) * s.sampleRate)));
+    const exactEndSample = Math.max(exactStartSample + 1, Math.min(rawSampleCount, Math.ceil((endSec - startFrame / frameRate) * s.sampleRate)));
+    const srcLen = exactEndSample - exactStartSample;
+    const rate = Math.max(0.5, Math.min(2.0, Number(speed) || 1));
+    const outSr = (Number.isFinite(targetSr) && targetSr > 0) ? targetSr : s.sampleRate;
+    const step = rate * (s.sampleRate / outSr);
+    const outLen = Math.max(1, Math.round(srcLen / step));
+    return { startFrame, endFrame, frameCount, rawSampleCount, exactStartSample, exactEndSample, step, outLen, outSr };
+  }
+
+  // ===== 预解码并拼接成单一 AudioBuffer（不做淡入淡出） =====
+  async function decodeSegmentToPCM(track, startSec, endSec, speed, volumePct, token, targetSr) {
+    const b = bridge();
+    const s = track.stream;
+    const plan = computeSegmentPlan(track, startSec, endSec, speed, targetSr);
+    const { startFrame, frameCount, rawSampleCount, exactStartSample, exactEndSample, step, outLen, outSr } = plan;
 
     // 一次性读取本片段原始字节（临时 Uint8Array，解码完立即释放）
     const startByte = s.dataOff + startFrame * s.blockAlign;
@@ -223,7 +247,6 @@
     if (token !== buildToken) return null;
 
     const bytes = new Uint8Array(rawBuf);
-    const rawSampleCount = frameCount * s.samplesPerFrame;
     const decL = new Float32Array(rawSampleCount);
     const decR = s.channels > 1 ? new Float32Array(rawSampleCount) : decL;
     const tmp = new Float32Array(s.samplesPerFrame);
@@ -239,24 +262,19 @@
       }
     }
 
-    // 精确裁剪到 [startSec, endSec] 对应的采样区间
-    const exactStartSample = Math.max(0, Math.min(rawSampleCount - 1, Math.floor((startSec - startFrame / frameRate) * s.sampleRate)));
-    const exactEndSample = Math.max(exactStartSample + 1, Math.min(rawSampleCount, Math.ceil((endSec - startFrame / frameRate) * s.sampleRate)));
-    const srcLen = exactEndSample - exactStartSample;
-
-    const rate = Math.max(0.5, Math.min(2.0, Number(speed) || 1));
-    const gain = Math.max(0, Math.min(1.0, (Number(volumePct) ?? 100) / 100));
-    const outLen = Math.max(1, Math.round(srcLen / rate));
+    const volNum = Number(volumePct);
+    const gain = Math.max(0, Math.min(1.0, (Number.isFinite(volNum) ? volNum : 100) / 100));
 
     const outL = new Float32Array(outLen);
     const outR = new Float32Array(outLen);
+    const maxIdx = exactEndSample - 1;
 
     // 线性重采样 + 音量缩放 + 限幅 [-1, 1]（无淡入淡出）
     for (let i = 0; i < outLen; i++) {
-      const srcPos = exactStartSample + i * rate;
-      const idx0 = Math.floor(srcPos);
-      const idx1 = Math.min(rawSampleCount - 1, idx0 + 1);
-      const frac = srcPos - idx0;
+      const srcPos = exactStartSample + i * step;
+      const idx0 = Math.min(maxIdx, Math.floor(srcPos));
+      const idx1 = Math.min(maxIdx, idx0 + 1);
+      const frac = Math.max(0, Math.min(1, srcPos - idx0));
 
       let l = (decL[idx0] + (decL[idx1] - decL[idx0]) * frac) * gain;
       let r = (decR[idx0] + (decR[idx1] - decR[idx0]) * frac) * gain;
@@ -266,17 +284,17 @@
       outR[i] = r;
     }
 
-    return { outL, outR, sampleRate: s.sampleRate };
+    return { outL, outR, sampleRate: outSr };
   }
 
   async function buildMergedBuffer(segs, token) {
     const b = bridge();
     const ctx = b.ensureAudioCtx();
-    const pieces = [];
-    const newTimeline = [];
+    const plans = [];
     let totalSamples = 0;
     let targetSr = 48000;
 
+    // 第一遍仅基于元数据计算精确采样数，避免全量缓存 pieces 导致峰值内存翻倍
     for (let i = 0; i < segs.length; i++) {
       const seg = segs[i];
       const t = b.getTrackByWemId(seg.wemId);
@@ -288,14 +306,34 @@
       const sDur = t.stream.duration;
       const st = Math.max(0, Math.min(sDur, Number(seg.startSec) || 0));
       const ed = Math.max(st + 0.05, Math.min(sDur, Number(seg.endSec) || sDur));
-      const pcm = await decodeSegmentToPCM(t, st, ed, seg.speed, seg.volume, token);
+      const plan = computeSegmentPlan(t, st, ed, seg.speed, targetSr);
+      plans.push({ seg, track: t, st, ed, outLen: plan.outLen });
+      totalSamples += plan.outLen;
+    }
+
+    if (totalSamples <= 0 || token !== buildToken) return null;
+
+    // 预分配单一 AudioBuffer，逐段解码写入后立即丢弃临时 PCM 数组
+    const merged = ctx.createBuffer(2, totalSamples, targetSr);
+    const chL = merged.getChannelData(0);
+    const chR = merged.getChannelData(1);
+    const newTimeline = [];
+    let writePos = 0;
+
+    for (let i = 0; i < plans.length; i++) {
+      const { seg, track: t, st, ed } = plans[i];
+      const pcm = await decodeSegmentToPCM(t, st, ed, seg.speed, seg.volume, token, targetSr);
       if (!pcm || token !== buildToken) return null;
 
-      const startOut = totalSamples / targetSr;
-      totalSamples += pcm.outL.length;
-      const endOut = totalSamples / targetSr;
+      const copyLen = Math.min(pcm.outL.length, totalSamples - writePos);
+      const startOut = writePos / targetSr;
+      if (copyLen > 0) {
+        chL.set(copyLen === pcm.outL.length ? pcm.outL : pcm.outL.subarray(0, copyLen), writePos);
+        chR.set(copyLen === pcm.outR.length ? pcm.outR : pcm.outR.subarray(0, copyLen), writePos);
+        writePos += copyLen;
+      }
+      const endOut = writePos / targetSr;
 
-      pieces.push(pcm);
       newTimeline.push({
         segId: seg.id,
         name: t.name,
@@ -307,21 +345,8 @@
       });
     }
 
-    if (totalSamples <= 0 || token !== buildToken) return null;
-
-    // 写入单一 AudioBuffer 后立即释放所有 pieces 引用
-    const merged = ctx.createBuffer(2, totalSamples, targetSr);
-    const chL = merged.getChannelData(0);
-    const chR = merged.getChannelData(1);
-    let writePos = 0;
-    for (let i = 0; i < pieces.length; i++) {
-      chL.set(pieces[i].outL, writePos);
-      chR.set(pieces[i].outR, writePos);
-      writePos += pieces[i].outL.length;
-      pieces[i] = null; // 主动解除引用，方便 GC 回收
-    }
-
-    return { buffer: merged, timeline: newTimeline, duration: totalSamples / targetSr };
+    if (writePos <= 0 || token !== buildToken) return null;
+    return { buffer: merged, timeline: newTimeline, duration: writePos / targetSr };
   }
 
   function findTimelineEntry(sec) {
@@ -453,13 +478,13 @@
   }
 
   // ===== 对外播放操作 =====
-  async function playSingleSegment(seg) {
+  async function playSingleSegment(seg, forceStart = false) {
     const b = bridge();
     if (!b || !b.isDirLoaded()) {
       b && b.showToast('请先在顶部「选择原神目录」关联本地音频');
       return;
     }
-    if (isPlaying && playMode === 'single' && playingSegId === seg.id) {
+    if (!forceStart && isPlaying && playMode === 'single' && playingSegId === seg.id) {
       stopMashupPlay(true);
       return;
     }
@@ -513,7 +538,7 @@
     const idx = m.segments.findIndex(s => s.id === playingSegId);
     const len = m.segments.length;
     const nextIdx = idx < 0 ? 0 : (idx + step + len) % len;
-    playSingleSegment(m.segments[nextIdx]);
+    playSingleSegment(m.segments[nextIdx], true);
   }
 
   function playAdjacentMashup(step) {
@@ -825,6 +850,7 @@
       rawDurEl.textContent = `/${fmtTime(maxDur)}`;
 
       function syncSegRange(newStart, newEnd) {
+        invalidateActiveBuffer();
         const curMax = getTrackMaxDur(seg.wemId);
         let st = Math.max(0, Math.min(curMax || 99999, newStart));
         let ed = Math.max(0, Math.min(curMax || 99999, newEnd));
@@ -908,6 +934,7 @@
       const SEG_SPEED_PRESETS = [0.5, 1.0, 1.5, 2.0];
 
       function applySegSpeed(val) {
+        invalidateActiveBuffer();
         seg.speed = Math.max(0.5, Math.min(2.0, Math.round(Number(val) * 100) / 100));
         spdSlider.value = seg.speed.toFixed(2);
         spdVal.textContent = `${seg.speed.toFixed(2)}×`;
@@ -918,6 +945,7 @@
       }
 
       volSlider.addEventListener('input', () => {
+        invalidateActiveBuffer();
         seg.volume = Math.max(0, Math.min(100, Number(volSlider.value)));
         volVal.textContent = `${Math.round(seg.volume)}%`;
         metaPill.textContent = `${fmtTime(getSegPlayDur(seg))} · ${Math.round(seg.volume)}% · ${Number(seg.speed ?? 1).toFixed(2)}×`;
@@ -979,6 +1007,7 @@
   function addSegment(track) {
     const b = bridge();
     if (!track) return;
+    invalidateActiveBuffer();
     let m = getActiveMashup();
     if (!m) m = createMashup();
     const maxDur = getTrackMaxDur(track.wemId);

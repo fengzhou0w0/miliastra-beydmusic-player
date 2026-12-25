@@ -97,7 +97,9 @@
   function saveFavorites() {
     try {
       localStorage.setItem(STORAGE_FAV_KEY, JSON.stringify(Array.from(favorites)));
-    } catch (_) {}
+    } catch (_) {
+      showToast('收藏保存失败：浏览器存储空间不足或已禁用');
+    }
   }
 
   // IndexedDB 记住上次选择的原神目录句柄
@@ -252,7 +254,10 @@
   // 读取偏好（音量、循环、倍速）
   try {
     const sv = localStorage.getItem(STORAGE_VOL_KEY);
-    if (sv !== null) volumeBar.value = String(Math.max(0, Math.min(100, Number(sv) || 85)));
+    if (sv !== null && sv !== '') {
+      const v = Number(sv);
+      if (Number.isFinite(v)) volumeBar.value = String(Math.max(0, Math.min(100, v)));
+    }
   } catch (_) {}
   volumeValEl.textContent = `${Math.round(Number(volumeBar.value))}%`;
   cloudAudio.volume = Number(volumeBar.value) / 100;
@@ -297,7 +302,8 @@
       .replace(/&/g, '&amp;')
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;');
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
   }
 
   function showToast(msg) {
@@ -310,19 +316,28 @@
   async function copyText(label, text) {
     const val = String(text ?? '');
     if (!val || val === '—') return;
+    let copied = false;
     try {
-      await navigator.clipboard.writeText(val);
-    } catch (_) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(val);
+        copied = true;
+      }
+    } catch (_) {}
+    if (!copied) {
       const ta = document.createElement('textarea');
       ta.value = val;
       ta.style.position = 'fixed';
       ta.style.opacity = '0';
       document.body.appendChild(ta);
       ta.select();
-      document.execCommand('copy');
+      try {
+        copied = Boolean(document.execCommand('copy'));
+      } catch (_) {
+        copied = false;
+      }
       ta.remove();
     }
-    showToast(`已复制${label}：${val}`);
+    showToast(copied ? `已复制${label}：${val}` : `复制${label}失败，请手动复制`);
   }
 
   function getSelectedTrack() {
@@ -395,6 +410,7 @@
   // 解析单个 .pck 的 AKPK 索引与 WEM 头部（零写盘）
   async function parsePckFile(file) {
     const hdrBuf = await file.slice(0, 28).arrayBuffer();
+    if (hdrBuf.byteLength < 28) return 0;
     const hdr = new DataView(hdrBuf);
     if (readAscii(hdr, 0, 4) !== 'AKPK') return 0;
 
@@ -418,7 +434,9 @@
       const off = dv.getUint32(base + 12, true);
       const fileOff = off * blk;
 
+      if (fileOff < 0 || fileOff >= file.size) continue;
       const hdrReadLen = Math.min(1024, entrySize || 1024, file.size - fileOff);
+      if (hdrReadLen < 44) continue;
       const wemHdrBuf = await file.slice(fileOff, fileOff + hdrReadLen).arrayBuffer();
       const wv = new DataView(wemHdrBuf);
       if (wv.byteLength < 44 || readAscii(wv, 0, 4) !== 'RIFF' || readAscii(wv, 8, 4) !== 'WAVE') continue;
@@ -444,10 +462,12 @@
         pos += 8 + csz + (csz & 1);
       }
 
-      if (formatTag === 0x8311 && bps === 4 && channels > 0 && dataOff >= 0) {
+      if (formatTag === 0x8311 && bps === 4 && channels > 0 && blockAlign > 0 && sampleRate > 0 && dataOff >= 0) {
         const frameSize = blockAlign / channels;
+        if (!Number.isInteger(frameSize) || frameSize < 5) continue;
         const samplesPerFrame = 2 + (frameSize - 5) * 2;
         const totalFrames = Math.floor(dataSize / blockAlign);
+        if (totalFrames <= 0) continue;
         const duration = (totalFrames * samplesPerFrame) / sampleRate;
         const streamInfo = {
           file,
@@ -484,7 +504,8 @@
             timeSig: '',
             durationMs: duration * 1000,
             duration,
-            stream: streamInfo
+            stream: streamInfo,
+            isUnknown: true
           };
           allTracks.push(track);
           trackByWemId.set(id, track);
@@ -527,13 +548,31 @@
     return null;
   }
 
+  function clearLocalStreams() {
+    for (let i = allTracks.length - 1; i >= 0; i--) {
+      const t = allTracks[i];
+      if (t.isUnknown) {
+        trackByWemId.delete(t.wemId);
+        allTracks.splice(i, 1);
+      } else {
+        t.stream = null;
+        if (t.durationMs > 0) t.duration = t.durationMs / 1000;
+      }
+    }
+    if (selectedWemId != null && !trackByWemId.has(selectedWemId)) {
+      selectedWemId = allTracks.length > 0 ? allTracks[0].wemId : null;
+    }
+  }
+
   async function indexFromRootHandle(rootHandle, persist) {
-    dirStatus.textContent = '正在读取…';
-    dirStatus.classList.remove('is-ready');
+    if (playMode === 'local') {
+      dirStatus.textContent = '正在读取…';
+      dirStatus.classList.remove('is-ready');
+    }
 
     const ugcDir = await resolveBeyondUgcDir(rootHandle);
     if (!ugcDir) {
-      dirStatus.textContent = '目录不匹配';
+      if (playMode === 'local') dirStatus.textContent = '目录不匹配';
       showToast('未找到 BeyondUGC/BeydMusic*.pck');
       return false;
     }
@@ -545,6 +584,14 @@
       }
     }
     pckFiles.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+
+    if (window.BeydMashup && window.BeydMashup.stopIfPlaying) {
+      window.BeydMashup.stopIfPlaying();
+    }
+    if (playMode === 'local') {
+      stopPlayback(true);
+    }
+    clearLocalStreams();
 
     let totalMatched = 0;
     for (const f of pckFiles) {
@@ -582,16 +629,10 @@
       const perm = await handle.queryPermission({ mode: 'read' });
       if (perm === 'granted') {
         await indexFromRootHandle(handle, false);
-      } else {
-        dirStatus.textContent = `上次目录：${handle.name}`;
-        restoreDirBtn.hidden = false;
-        resetDirBtn.hidden = false;
+        return;
       }
-    } catch (_) {
-      dirStatus.textContent = `上次目录：${handle.name}`;
-      restoreDirBtn.hidden = false;
-      resetDirBtn.hidden = false;
-    }
+    } catch (_) {}
+    applyPlayModeUi();
   }
 
   // 实时解码 PTADPCM 单声道帧
@@ -709,44 +750,53 @@
     if (!isPlaying || session !== playSession || !t || !t.stream) return;
     const s = t.stream;
 
-    if (scheduledEndTime - audioCtx.currentTime < 1.5 && nextFrameIdx < s.totalFrames) {
-      const framesToRead = Math.min(CHUNK_FRAMES, s.totalFrames - nextFrameIdx);
-      const startByte = s.dataOff + nextFrameIdx * s.blockAlign;
-      const byteLen = framesToRead * s.blockAlign;
+    try {
+      if (scheduledEndTime - audioCtx.currentTime < 1.5 && nextFrameIdx < s.totalFrames) {
+        const framesToRead = Math.min(CHUNK_FRAMES, s.totalFrames - nextFrameIdx);
+        const startByte = s.dataOff + nextFrameIdx * s.blockAlign;
+        const byteLen = framesToRead * s.blockAlign;
 
-      const rawBuf = await s.file.slice(startByte, startByte + byteLen).arrayBuffer();
-      if (!isPlaying || session !== playSession) return;
+        const rawBuf = await s.file.slice(startByte, startByte + byteLen).arrayBuffer();
+        if (!isPlaying || session !== playSession) return;
 
-      const bytes = new Uint8Array(rawBuf);
-      const totalSamples = framesToRead * s.samplesPerFrame;
-      const audioBuf = audioCtx.createBuffer(s.channels, totalSamples, s.sampleRate);
-      const tmp = new Float32Array(s.samplesPerFrame);
+        const bytes = new Uint8Array(rawBuf);
+        const totalSamples = framesToRead * s.samplesPerFrame;
+        const audioBuf = audioCtx.createBuffer(s.channels, totalSamples, s.sampleRate);
+        const tmp = new Float32Array(s.samplesPerFrame);
 
-      for (let ch = 0; ch < s.channels; ch++) {
-        const chData = audioBuf.getChannelData(ch);
-        for (let f = 0; f < framesToRead; f++) {
-          decodeChannelFrame(bytes, f * s.blockAlign + ch * s.frameSize, s.frameSize, s.samplesPerFrame, tmp);
-          chData.set(tmp, f * s.samplesPerFrame);
+        for (let ch = 0; ch < s.channels; ch++) {
+          const chData = audioBuf.getChannelData(ch);
+          for (let f = 0; f < framesToRead; f++) {
+            decodeChannelFrame(bytes, f * s.blockAlign + ch * s.frameSize, s.frameSize, s.samplesPerFrame, tmp);
+            chData.set(tmp, f * s.samplesPerFrame);
+          }
         }
+
+        const src = audioCtx.createBufferSource();
+        src.buffer = audioBuf;
+        src.playbackRate.value = playbackRate;
+        src.connect(gainNode);
+        const startAt = Math.max(scheduledEndTime, audioCtx.currentTime + 0.02);
+        src.start(startAt);
+        activeSources.push(src);
+        src.onended = () => {
+          try { src.disconnect(); } catch (_) {}
+          const idx = activeSources.indexOf(src);
+          if (idx >= 0) activeSources.splice(idx, 1);
+          if (session === playSession && nextFrameIdx >= s.totalFrames && activeSources.length === 0) {
+            handleTrackEnded();
+          }
+        };
+
+        scheduledEndTime = startAt + (audioBuf.duration / playbackRate);
+        nextFrameIdx += framesToRead;
       }
-
-      const src = audioCtx.createBufferSource();
-      src.buffer = audioBuf;
-      src.playbackRate.value = playbackRate;
-      src.connect(gainNode);
-      const startAt = Math.max(scheduledEndTime, audioCtx.currentTime + 0.02);
-      src.start(startAt);
-      activeSources.push(src);
-      src.onended = () => {
-        const idx = activeSources.indexOf(src);
-        if (idx >= 0) activeSources.splice(idx, 1);
-        if (session === playSession && nextFrameIdx >= s.totalFrames && activeSources.length === 0) {
-          handleTrackEnded();
-        }
-      };
-
-      scheduledEndTime = startAt + (audioBuf.duration / playbackRate);
-      nextFrameIdx += framesToRead;
+    } catch (err) {
+      if (session !== playSession) return;
+      stopPlayback(false);
+      setPlayerState('读取失败', false);
+      showToast('本地音频读取失败，请重新选择游戏目录');
+      return;
     }
 
     const cur = getCurrentPlaySec();
@@ -768,7 +818,10 @@
     }
 
     stopPlayback(false);
+    const mySession = playSession;
     const sameSrc = cloudAudio.dataset.wemId === String(t.wemId) && cloudAudio.src;
+    const targetSec = Number.isFinite(sec) && sec > 0 ? sec : 0;
+
     if (!sameSrc) {
       cloudTrackDuration = 0;
       durTimeEl.textContent = fmtTime(t.duration);
@@ -779,19 +832,37 @@
 
     cloudAudio.volume = Number(volumeBar.value) / 100;
     cloudAudio.playbackRate = playbackRate;
-    if (Number.isFinite(sec) && sec > 0) {
-      try { cloudAudio.currentTime = sec; } catch (_) {}
-    }
     seekBar.disabled = false;
     setPlayerState('加载中…', false);
 
+    if (targetSec > 0) {
+      if (!sameSrc && cloudAudio.readyState < 1) {
+        const onMeta = () => {
+          if (mySession !== playSession || playMode !== 'cloud') return;
+          try { cloudAudio.currentTime = targetSec; } catch (_) {}
+        };
+        cloudAudio.addEventListener('loadedmetadata', onMeta, { once: true });
+      } else {
+        try { cloudAudio.currentTime = targetSec; } catch (_) {}
+      }
+    }
+
     try {
       await cloudAudio.play();
+      if (mySession !== playSession || playMode !== 'cloud') {
+        try { cloudAudio.pause(); } catch (_) {}
+        return;
+      }
+      if (targetSec > 0 && cloudAudio.readyState >= 1 && Math.abs(cloudAudio.currentTime - targetSec) > 0.5) {
+        try { cloudAudio.currentTime = targetSec; } catch (_) {}
+      }
       isPlaying = true;
       isPaused = false;
       updatePlayBtnState();
       setPlayerState('播放中', true);
     } catch (err) {
+      if (mySession !== playSession || playMode !== 'cloud') return;
+      if (err && err.name === 'AbortError') return;
       isPlaying = false;
       isPaused = false;
       updatePlayBtnState();
@@ -873,7 +944,6 @@
   }
 
   function matchFilters(t) {
-    if (activeTab !== 'all') return true;
     for (const def of FILTER_DEFS) {
       const sel = selectedFilters[def.key];
       if (sel.size === 0) continue;
@@ -999,7 +1069,6 @@
       btn.innerHTML = `<span>${tab.name}</span><span class="tab-count">${counts[tab.key] || 0}</span>`;
       btn.addEventListener('click', () => {
         activeTab = tab.key;
-        if (activeTab !== 'all') setFilterOpen(false);
         renderFilterPanel();
         renderList();
       });
@@ -1007,7 +1076,7 @@
     }
 
     // 徽章提示
-    if (q) {
+    if (q || getActiveFilterCount() > 0) {
       totalBadge.textContent = `匹配 ${filteredOrder.length} 首`;
     } else {
       totalBadge.textContent = `共 ${filteredOrder.length} 首`;
@@ -1110,10 +1179,11 @@
       return;
     }
 
-    if (t.songUrl) {
+    if (t.songUrl && /^https:\/\//i.test(t.songUrl)) {
       neteaseBtn.href = t.songUrl;
       neteaseBtn.hidden = false;
     } else {
+      neteaseBtn.removeAttribute('href');
       neteaseBtn.hidden = true;
     }
 
@@ -1248,11 +1318,11 @@
   });
 
   resetDirBtn.addEventListener('click', async () => {
-    stopPlayback(true);
-    for (const t of allTracks) {
-      t.stream = null;
-      if (t.durationMs > 0) t.duration = t.durationMs / 1000;
+    if (window.BeydMashup && window.BeydMashup.stop) {
+      window.BeydMashup.stop();
     }
+    stopPlayback(true);
+    clearLocalStreams();
     dirLoaded = false;
     savedHandle = null;
     await clearDirHandle();
@@ -1260,6 +1330,9 @@
     setPlayerState(playMode === 'cloud' ? '云端就绪' : '未关联目录', false);
     renderList();
     renderMeta();
+    if (window.BeydPlayerBridge && window.BeydPlayerBridge.onDirChanged) {
+      window.BeydPlayerBridge.onDirChanged();
+    }
     showToast('已重置游戏目录');
   });
 
@@ -1381,7 +1454,12 @@
   }
 
   speedBar.addEventListener('input', () => {
-    applyPlaybackRate(speedBar.value, false);
+    const clamped = Math.max(0.5, Math.min(2.0, Math.round(Number(speedBar.value) * 100) / 100));
+    if (isPlaying && playMode === 'local') {
+      speedValEl.textContent = `${clamped.toFixed(2)}×`;
+    } else {
+      applyPlaybackRate(clamped, false);
+    }
   });
 
   speedBar.addEventListener('change', () => {
@@ -1480,11 +1558,6 @@
 
   filterToggleBtn.addEventListener('click', (e) => {
     e.stopPropagation();
-    if (activeTab !== 'all') {
-      activeTab = 'all';
-      renderList();
-      renderFilterPanel();
-    }
     setFilterOpen(!filterOpen);
   });
 
@@ -1521,7 +1594,14 @@
     } catch (_) {}
     try {
       await clearDirHandle();
-      if (window.indexedDB) indexedDB.deleteDatabase(IDB_NAME);
+      if (window.indexedDB) {
+        await new Promise((resolve) => {
+          const req = indexedDB.deleteDatabase(IDB_NAME);
+          req.onsuccess = resolve;
+          req.onerror = resolve;
+          req.onblocked = resolve;
+        });
+      }
     } catch (_) {}
     location.reload();
   });
