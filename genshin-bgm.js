@@ -137,6 +137,7 @@
 
   const favorites = loadFavorites();
   const FILTER_OTHER = '未标注';
+  const REGION_ORDER = ['蒙德', '璃月', '稻妻', '须弥', '枫丹', '纳塔', '挪德卡莱', '至冬', '其他地区'];
   const FILTER_DEFS = [
     { key: 'region', title: '地区', split: false },
     { key: 'album', title: '专辑', split: false },
@@ -721,11 +722,23 @@
       }
       const list = Array.from(counter.entries())
         .sort((a, b) => {
+          if (def.key === 'region') {
+            const ia = REGION_ORDER.indexOf(a[0]);
+            const ib = REGION_ORDER.indexOf(b[0]);
+            if (ia !== -1 || ib !== -1) {
+              return (ia === -1 ? 999 : ia) - (ib === -1 ? 999 : ib);
+            }
+          }
           if (a[0] === FILTER_OTHER) return 1;
           if (b[0] === FILTER_OTHER) return -1;
           return b[1] - a[1] || a[0].localeCompare(b[0], 'zh-CN');
         })
         .map(([val]) => val);
+      if (def.key === 'region' && !list.includes('至冬')) {
+        const otherIdx = list.indexOf('其他地区');
+        if (otherIdx !== -1) list.splice(otherIdx, 0, '至冬');
+        else list.push('至冬');
+      }
 
       const group = document.createElement('div');
       const isOpen = openFilterGroups.has(def.key);
