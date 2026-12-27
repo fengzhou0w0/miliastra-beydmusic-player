@@ -7,6 +7,7 @@
   const STORAGE_LOOP_KEY = 'beydmusic_loop_v1';
   const STORAGE_MODE_KEY = 'beydmusic_playmode_v1';
   const STORAGE_SPEED_KEY = 'beydmusic_speed_v1';
+  const STORAGE_VIEW_KEY = 'beydmusic_active_view_v1';
   const IDB_NAME = 'beydmusic_handles_db';
   const IDB_STORE = 'handles';
   const IDB_DIR_KEY = 'genshin_root_dir';
@@ -44,6 +45,14 @@
   const LOOP_TITLES = { list: '循环模式：列表循环', shuffle: '循环模式：乱序循环', single: '循环模式：单曲循环', none: '循环模式：播完停止' };
 
   // DOM 引用
+  const sidebarToggleBtn = document.getElementById('sidebarToggleBtn');
+  const sidebarCloseBtn = document.getElementById('sidebarCloseBtn');
+  const sidebarBackdrop = document.getElementById('sidebarBackdrop');
+  const appSidebar = document.getElementById('appSidebar');
+  const sidebarItems = Array.from(document.querySelectorAll('.sidebar-item[data-view]'));
+  const brandTitle = document.getElementById('brandTitle');
+  const bgmWorkspace = document.getElementById('bgmWorkspace');
+  const sfxWorkspace = document.getElementById('sfxWorkspace');
   const pickDirBtn = document.getElementById('pickDirBtn');
   const modeToggleBtn = document.getElementById('modeToggleBtn');
   const mashupToggleBtn = document.getElementById('mashupToggleBtn');
@@ -51,6 +60,8 @@
   const helpAnchor = document.getElementById('helpAnchor');
   const helpToggleBtn = document.getElementById('helpToggleBtn');
   const helpPopover = document.getElementById('helpPopover');
+  const helpContentBgm = document.getElementById('helpContentBgm');
+  const helpContentSfx = document.getElementById('helpContentSfx');
   const initAppBtn = document.getElementById('initAppBtn');
   const resetDirBtn = document.getElementById('resetDirBtn');
   const dirStatus = document.getElementById('dirStatus');
@@ -216,6 +227,12 @@
   let dirLoaded = false;
   let savedHandle = null;
   let playMode = 'local'; // 'local' | 'cloud'
+  let activeView = 'bgm'; // 'bgm' | 'sfx'
+  let sidebarOpen = false;
+  try {
+    const sv = localStorage.getItem(STORAGE_VIEW_KEY);
+    if (sv === 'sfx' || sv === 'bgm') activeView = sv;
+  } catch (_) {}
   let cloudAudio = new Audio();
   cloudAudio.preload = 'metadata';
   cloudAudio.referrerPolicy = 'no-referrer';
@@ -358,9 +375,19 @@
   }
 
   function applyPlayModeUi() {
-    const isCloud = playMode === 'cloud';
+    const isSfx = activeView === 'sfx';
+    const isCloud = !isSfx && playMode === 'cloud';
+    document.body.classList.toggle('is-sfx-view', isSfx);
     document.body.classList.toggle('is-cloud-mode', isCloud);
-    modeToggleBtn.textContent = isCloud ? '切换本地播放' : '切换云端播放';
+    if (isSfx) {
+      modeToggleBtn.textContent = '云端暂不可用';
+      modeToggleBtn.disabled = true;
+      modeToggleBtn.title = '云端音效库暂不可用，请使用本地原神目录播放';
+    } else {
+      modeToggleBtn.textContent = isCloud ? '切换本地播放' : '切换云端播放';
+      modeToggleBtn.disabled = false;
+      modeToggleBtn.title = '';
+    }
     // 使用教程按钮常驻显示
     helpAnchor.hidden = false;
 
@@ -378,10 +405,18 @@
     } else {
       dirStatus.classList.remove('is-cloud');
       pickDirBtn.hidden = false;
-      if (mashupToggleBtn) mashupToggleBtn.hidden = false;
+      if (mashupToggleBtn) mashupToggleBtn.hidden = isSfx;
+      if (isSfx && window.BeydMashup && window.BeydMashup.isOpen()) {
+        window.BeydMashup.close();
+      }
       if (dirLoaded) {
-        const count = allTracks.filter(t => t.stream).length;
-        dirStatus.textContent = `已就绪 · ${count} 首`;
+        if (isSfx) {
+          const cnt = window.BeydSfxApp ? window.BeydSfxApp.getIndexedCount() : 0;
+          dirStatus.textContent = `已就绪 · ${cnt} 条`;
+        } else {
+          const count = allTracks.filter(t => t.stream).length;
+          dirStatus.textContent = `已就绪 · ${count} 首`;
+        }
         dirStatus.classList.add('is-ready');
         restoreDirBtn.hidden = true;
         resetDirBtn.hidden = false;
@@ -400,6 +435,63 @@
         pickDirBtn.textContent = '选择原神目录';
       }
     }
+  }
+
+  function setSidebarOpen(open) {
+    sidebarOpen = Boolean(open);
+    if (!appSidebar || !sidebarBackdrop || !sidebarToggleBtn) return;
+    if (sidebarOpen) {
+      sidebarBackdrop.hidden = false;
+      requestAnimationFrame(() => {
+        sidebarBackdrop.classList.add('is-open');
+        appSidebar.classList.add('is-open');
+      });
+    } else {
+      sidebarBackdrop.classList.remove('is-open');
+      appSidebar.classList.remove('is-open');
+      setTimeout(() => {
+        if (!sidebarOpen) sidebarBackdrop.hidden = true;
+      }, 210);
+    }
+    appSidebar.setAttribute('aria-hidden', String(!sidebarOpen));
+    sidebarToggleBtn.setAttribute('aria-expanded', String(sidebarOpen));
+  }
+
+  function applyActiveView(view, persist) {
+    const next = view === 'sfx' ? 'sfx' : 'bgm';
+    const prev = activeView;
+    activeView = next;
+    if (persist) {
+      try { localStorage.setItem(STORAGE_VIEW_KEY, activeView); } catch (_) {}
+    }
+
+    if (prev !== next) {
+      if (prev === 'bgm') {
+        if (window.BeydMashup && window.BeydMashup.stopIfPlaying) window.BeydMashup.stopIfPlaying();
+        stopPlayback(false);
+      } else if (prev === 'sfx' && window.BeydSfxApp) {
+        window.BeydSfxApp.onViewDeactivated();
+      }
+    }
+
+    const isSfx = activeView === 'sfx';
+    if (bgmWorkspace) bgmWorkspace.hidden = isSfx;
+    if (sfxWorkspace) sfxWorkspace.hidden = !isSfx;
+    if (helpContentBgm) helpContentBgm.hidden = isSfx;
+    if (helpContentSfx) helpContentSfx.hidden = !isSfx;
+    const titleText = isSfx ? '千星奇域音效试听站' : '千星奇域背景音乐播放站';
+    if (brandTitle) brandTitle.textContent = titleText;
+    document.title = titleText;
+
+    for (const item of sidebarItems) {
+      const matched = item.dataset.view === activeView;
+      item.classList.toggle('is-active', matched);
+      if (matched) item.setAttribute('aria-current', 'page');
+      else item.removeAttribute('aria-current');
+    }
+
+    applyPlayModeUi();
+    if (isSfx && window.BeydSfxApp) window.BeydSfxApp.onViewActivated();
   }
 
   function setPlayerState(text, playingFlag) {
@@ -540,7 +632,7 @@
       }
       if (!ok) continue;
       for await (const [name, handle] of cur.entries()) {
-        if (handle.kind === 'file' && /^beydmusic\d+\.pck$/i.test(name)) {
+        if (handle.kind === 'file' && /^(beydmusic|beydstreamed|beydbanks)\d+\.pck$/i.test(name)) {
           return cur;
         }
       }
@@ -573,7 +665,7 @@
     const ugcDir = await resolveBeyondUgcDir(rootHandle);
     if (!ugcDir) {
       if (playMode === 'local') dirStatus.textContent = '目录不匹配';
-      showToast('未找到 BeyondUGC/BeydMusic*.pck');
+      showToast('未找到 BeyondUGC 目录下的千星音频包');
       return false;
     }
 
@@ -598,6 +690,11 @@
       totalMatched += await parsePckFile(f);
     }
 
+    let sfxMatched = 0;
+    if (window.BeydSfxApp && window.BeydSfxApp.onUgcDirReady) {
+      sfxMatched = await window.BeydSfxApp.onUgcDirReady(ugcDir);
+    }
+
     dirLoaded = true;
     savedHandle = rootHandle;
     if (persist) {
@@ -608,7 +705,9 @@
       applyPlayModeUi();
       setPlayerState(isPlaying ? '播放中' : (isPaused ? '已暂停' : '已就绪'), isPlaying);
     }
-    showToast(`已关联 ${pckFiles.length} 个包，共 ${totalMatched} 首音频`);
+    showToast(activeView === 'sfx'
+      ? `已关联音效库，共 ${sfxMatched} 条音效`
+      : `已关联 ${pckFiles.length} 个包，共 ${totalMatched} 首音频`);
 
     renderList();
     renderMeta();
@@ -1268,6 +1367,7 @@
   }
 
   modeToggleBtn.addEventListener('click', () => {
+    if (activeView === 'sfx') return;
     stopPlayback(true);
     cloudTrackDuration = 0;
     cloudAudio.dataset.wemId = '';
@@ -1276,8 +1376,15 @@
     applyPlayModeUi();
     renderList();
     renderMeta();
+    if (window.BeydSfxApp && window.BeydSfxApp.onPlayModeChanged) {
+      window.BeydSfxApp.onPlayModeChanged(playMode);
+    }
     setPlayerState(playMode === 'cloud' ? '云端就绪' : (dirLoaded ? '已就绪' : '未关联目录'), false);
-    showToast(playMode === 'cloud' ? '已切换至云端播放（网易云音源）' : '已切换至本地播放');
+    if (playMode === 'cloud') {
+      showToast(activeView === 'sfx' ? '已切换至云端播放（在线音效库）' : '已切换至云端播放（网易云音源）');
+    } else {
+      showToast('已切换至本地播放');
+    }
   });
 
   // 事件绑定
@@ -1320,6 +1427,9 @@
   resetDirBtn.addEventListener('click', async () => {
     if (window.BeydMashup && window.BeydMashup.stop) {
       window.BeydMashup.stop();
+    }
+    if (window.BeydSfxApp && window.BeydSfxApp.onDirReset) {
+      window.BeydSfxApp.onDirReset();
     }
     stopPlayback(true);
     clearLocalStreams();
@@ -1588,7 +1698,7 @@
       const keysToRemove = [];
       for (let i = 0; i < localStorage.length; i++) {
         const k = localStorage.key(i);
-        if (k && k.startsWith('beydmusic_')) keysToRemove.push(k);
+        if (k && (k.startsWith('beydmusic_') || k.startsWith('beydsfx_'))) keysToRemove.push(k);
       }
       keysToRemove.forEach(k => localStorage.removeItem(k));
     } catch (_) {}
@@ -1609,6 +1719,31 @@
   document.addEventListener('click', () => {
     if (filterOpen) setFilterOpen(false);
     if (helpOpen) setHelpOpen(false);
+  });
+
+  if (sidebarToggleBtn) {
+    sidebarToggleBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      setFilterOpen(false);
+      setHelpOpen(false);
+      setSidebarOpen(!sidebarOpen);
+    });
+  }
+  if (sidebarCloseBtn) {
+    sidebarCloseBtn.addEventListener('click', () => setSidebarOpen(false));
+  }
+  if (sidebarBackdrop) {
+    sidebarBackdrop.addEventListener('click', () => setSidebarOpen(false));
+  }
+  for (const item of sidebarItems) {
+    item.addEventListener('click', () => {
+      const target = item.dataset.view;
+      if (target) applyActiveView(target, true);
+      setSidebarOpen(false);
+    });
+  }
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && sidebarOpen) setSidebarOpen(false);
   });
 
   // 向「拼好歌」工作台暴露桥接接口
@@ -1659,6 +1794,7 @@
       }
     },
     showToast,
+    copyText,
     fmtTime,
     onDirChanged: () => {
       if (window.BeydMashup && window.BeydMashup.refresh) window.BeydMashup.refresh();
@@ -1667,7 +1803,7 @@
 
   // 初始化
   applyLoopBtn();
-  applyPlayModeUi();
+  applyActiveView(activeView, false);
   renderFilterPanel();
   renderList();
   renderMeta();

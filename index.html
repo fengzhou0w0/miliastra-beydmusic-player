@@ -5,14 +5,42 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>千星奇域背景音乐播放站</title>
   <link rel="icon" type="image/svg+xml" href="assets/logo.svg">
-  <link rel="stylesheet" href="styles.css?v=20261222f">
+  <link rel="stylesheet" href="styles.css?v=20261227d">
 </head>
 <body>
+  <div id="sidebarBackdrop" class="sidebar-backdrop" hidden></div>
+  <aside id="appSidebar" class="app-sidebar" aria-label="功能导航" aria-hidden="true">
+    <div class="sidebar-head">
+      <div class="sidebar-brand">
+        <img class="sidebar-logo" src="assets/logo.svg" alt="" width="28" height="28">
+        <span class="sidebar-title">千星奇域音频站</span>
+      </div>
+      <button id="sidebarCloseBtn" class="sidebar-close-btn" type="button" title="收起侧栏" aria-label="收起侧栏">✕</button>
+    </div>
+    <nav class="sidebar-nav" aria-label="页面切换">
+      <button class="sidebar-item is-active" type="button" data-view="bgm" aria-current="page">
+        <span class="sidebar-item-icon" aria-hidden="true">♪</span>
+        <span class="sidebar-item-text">
+          <span class="sidebar-item-name">千星奇域背景音乐播放站</span>
+          <span class="sidebar-item-desc">背景音乐浏览 · 云端试听 · 拼好歌</span>
+        </span>
+      </button>
+      <button class="sidebar-item" type="button" data-view="sfx">
+        <span class="sidebar-item-icon" aria-hidden="true">✦</span>
+        <span class="sidebar-item-text">
+          <span class="sidebar-item-name">千星奇域音效试听站</span>
+          <span class="sidebar-item-desc">音效库检索 · 本地解码 · 在线试听</span>
+        </span>
+      </button>
+    </nav>
+  </aside>
+
   <div class="app-shell">
     <header class="app-header">
       <div class="brand">
+        <button id="sidebarToggleBtn" class="btn-sidebar-toggle" type="button" title="展开/收起侧栏" aria-label="展开/收起侧栏" aria-expanded="false" aria-controls="appSidebar">☰</button>
         <div class="brand-mark" aria-hidden="true">✦</div>
-        <h1 class="brand-title">千星奇域背景音乐播放站</h1>
+        <h1 id="brandTitle" class="brand-title">千星奇域背景音乐播放站</h1>
       </div>
 
       <div class="header-actions">
@@ -25,14 +53,24 @@
         <div id="helpAnchor" class="help-anchor">
           <button id="helpToggleBtn" class="btn-ghost-blue" type="button" aria-expanded="false">使用教程</button>
           <div id="helpPopover" class="help-popover" hidden>
-            <div class="help-title">使用教程</div>
-            <ol class="help-steps">
-              <li><strong>本地播放：</strong>点 <strong>「选择原神目录」</strong>，选中 <code>Genshin Impact Game</code>（或任意下级目录），允许查看文件后点击曲目即可播放。</li>
-              <li><strong>云端播放：</strong>没有本地游戏目录时，点 <strong>「切换云端播放」</strong> 即可直接在线试听。</li>
-              <li><strong>找歌与收藏：</strong>用顶部搜索框查歌名、ID 或简码，回车跳到第一首；点 <strong>「筛选」</strong> 可按专辑、作曲、编曲、乐队组合筛选；点歌曲左侧 <strong>☆</strong> 收藏。</li>
-              <li><strong>拼好歌裁剪：</strong>本地模式下点 <strong>「拼好歌」</strong>，用左侧歌曲的 <strong>+</strong> 添加片段，自由拖动起止、音量、倍速滑条，点三角形 <strong>▶</strong> 试听片段或整首拼好歌。</li>
-              <li><strong>播放控制：</strong>支持拖动进度条、调节音量与倍速（点「倍速」可快速切换 0.5 / 1 / 1.5 / 2）、切换列表/乱序/单曲/播完停止循环。</li>
-            </ol>
+            <div id="helpContentBgm">
+              <div class="help-title">背景音乐播放站 · 使用教程</div>
+              <ol class="help-steps">
+                <li><strong>本地 / 云端播放：</strong>点 <strong>「选择原神目录」</strong> 选中 <code>Genshin Impact Game</code>（或下级目录）离线播放；没装游戏点 <strong>「切换云端播放」</strong> 直接试听。</li>
+                <li><strong>找歌与收藏：</strong>搜索歌名、ID 或简码（回车播第一首），点 <strong>「筛选」</strong> 组合过滤，点左侧 <strong>☆</strong> 收藏。</li>
+                <li><strong>拼好歌：</strong>本地模式下点 <strong>「拼好歌」</strong>，用歌曲前 <strong>+</strong> 添加片段，调整起止、音量与倍速后点 <strong>▶</strong> 试听。</li>
+                <li><strong>切换音效站：</strong>点左上角 <strong>☰</strong> 打开侧栏，可切换至 <strong>千星奇域音效试听站</strong>。</li>
+              </ol>
+            </div>
+            <div id="helpContentSfx" hidden>
+              <div class="help-title">音效试听站 · 使用教程</div>
+              <ol class="help-steps">
+                <li><strong>本地播放：</strong>点 <strong>「选择原神目录」</strong> 选中 <code>Genshin Impact Game</code>（与背景音乐站共用目录），点击音效即可离线试听。</li>
+                <li><strong>分类与筛选：</strong>切换顶部分类标签，点 <strong>「筛选」</strong> 按名称多级特征过滤，或直接搜索名称、ID、听感关键词。</li>
+                <li><strong>收藏与复制：</strong>点音效前 <strong>☆</strong> 收藏，右侧面板支持一键复制各项信息，默认播完停止。</li>
+                <li><strong>切换背景音乐站：</strong>点左上角 <strong>☰</strong> 打开侧栏，可切回 <strong>千星奇域背景音乐播放站</strong>。</li>
+              </ol>
+            </div>
             <div class="help-actions">
               <button id="initAppBtn" class="btn-init-app" type="button">初始化网页</button>
             </div>
@@ -48,7 +86,7 @@
       </div>
     </header>
 
-    <main class="workspace">
+    <main id="bgmWorkspace" class="workspace">
       <!-- 左栏：歌曲列表 + 搜索 + 标签页 + 曲目 -->
       <section class="panel list-panel" aria-label="歌曲列表">
         <div class="panel-header list-header">
@@ -174,12 +212,102 @@
         </div>
       </aside>
     </main>
+
+    <!-- 音效试听站工作区（与背景音乐播放站同结构） -->
+    <main id="sfxWorkspace" class="workspace sfx-workspace" hidden>
+      <section class="panel list-panel" aria-label="音效列表">
+        <div class="panel-header list-header">
+          <h2 class="panel-title">音效列表</h2>
+          <div class="search-box">
+            <input
+              id="sfxSearchInput"
+              class="search-input"
+              type="search"
+              placeholder="搜索名称、ID、Event 或听感关键词，回车试听第一项"
+              autocomplete="off"
+            >
+            <button id="sfxClearSearchBtn" class="search-clear" type="button" title="清空搜索" hidden>×</button>
+          </div>
+          <span id="sfxTotalBadge" class="panel-count">共 0 条</span>
+        </div>
+
+        <div class="panel-body list-body">
+          <div class="tab-row">
+            <div id="sfxTabBar" class="tab-bar" role="tablist" aria-label="音效分类标签页"></div>
+            <div id="sfxFilterAnchor" class="filter-anchor">
+              <button id="sfxFilterToggleBtn" class="filter-toggle-btn" type="button" aria-expanded="false">
+                <span class="filter-icon">▾</span>
+                <span id="sfxFilterBtnText">筛选</span>
+              </button>
+              <div id="sfxFilterPopover" class="filter-popover" hidden>
+                <div class="filter-popover-head">
+                  <span class="filter-popover-title">筛选条件</span>
+                  <button id="sfxResetFilterBtn" class="btn-reset-filter" type="button">重置筛选</button>
+                </div>
+                <div id="sfxFilterGroups" class="filter-groups"></div>
+              </div>
+            </div>
+          </div>
+
+          <div id="sfxTrackListScroll" class="track-list-scroll"></div>
+        </div>
+      </section>
+
+      <aside class="panel meta-panel" aria-label="音效信息">
+        <div class="panel-header meta-header">
+          <h2 class="panel-title">音效信息</h2>
+        </div>
+
+        <div class="panel-body meta-body">
+          <div id="sfxMetaFields" class="meta-grid"></div>
+
+          <div id="sfxPlayerCard" class="player-card">
+            <div class="player-head">
+              <div id="sfxPlayerTitle" class="player-title">请选择音效</div>
+              <div class="player-head-right">
+                <span id="sfxPlayerState" class="player-state">未播放</span>
+                <button id="sfxStopBtn" class="btn-stop" type="button" title="停止">⏹</button>
+                <button id="sfxLoopBtn" class="btn-loop" type="button" title="循环模式：播完停止">播完停止 →</button>
+              </div>
+            </div>
+
+            <div class="player-progress">
+              <span id="sfxCurTime" class="time-label">00:00</span>
+              <input id="sfxSeekBar" class="seek-bar" type="range" min="0" max="1000" value="0" disabled>
+              <span id="sfxDurTime" class="time-label">00:00</span>
+            </div>
+
+            <div class="player-footer">
+              <div class="volume-group">
+                <span class="vol-label" aria-hidden="true">🔊</span>
+                <input id="sfxVolumeBar" class="volume-bar" type="range" min="0" max="100" value="85" title="音量">
+                <span id="sfxVolumeVal" class="slider-val">85%</span>
+              </div>
+
+              <div class="transport-group">
+                <button id="sfxPrevBtn" class="btn-transport" type="button" title="上一条">⏮</button>
+                <button id="sfxPlayPauseBtn" class="btn-transport btn-play-main" type="button" title="播放">▶</button>
+                <button id="sfxNextBtn" class="btn-transport" type="button" title="下一条">⏭</button>
+              </div>
+
+              <div class="speed-group">
+                <input id="sfxSpeedBar" class="speed-bar" type="range" min="0.5" max="2" step="0.01" value="1" title="播放倍速 (0.50 ~ 2.00)">
+                <span id="sfxSpeedVal" class="slider-val">1.00×</span>
+                <button id="sfxSpeedPresetBtn" class="btn-speed-preset" type="button" title="按顺序切换倍速：0.5 / 1 / 1.5 / 2">倍速</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </main>
   </div>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script src="data/meta.js?v=20261222f"></script>
-  <script src="app.js?v=20261222f"></script>
-  <script src="mashup.js?v=20261222f"></script>
+  <script src="data/meta.js?v=20261227d"></script>
+  <script src="data/sfx-meta.js?v=20261227d"></script>
+  <script src="app.js?v=20261227d"></script>
+  <script src="mashup.js?v=20261227d"></script>
+  <script src="sfx.js?v=20261227d"></script>
 </body>
 </html>
