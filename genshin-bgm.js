@@ -20,6 +20,7 @@
     { key: '剧情与过场', name: '剧情与过场', color: '#e5b869' },
     { key: '其他音乐', name: '其他音乐', color: '#78a4d8' },
     { key: '未归类', name: '未归类', color: '#8f9cb2' },
+    { key: 'no_album', name: '无专辑', color: '#9ab0a6' },
     { key: 'fav', name: '音乐收藏', color: '#e5b869' }
   ];
 
@@ -782,9 +783,14 @@
     }
   }
 
+  function isNamedNoAlbum(t) {
+    return Boolean(t.name && !t.name.startsWith('未命名曲目') && (!t.album || !t.album.trim()));
+  }
+
   function matchTab(t, tabKey) {
     if (tabKey === 'all') return true;
     if (tabKey === 'fav') return favorites.has(t.wemId);
+    if (tabKey === 'no_album') return isNamedNoAlbum(t);
     return t.category === tabKey;
   }
 
@@ -808,15 +814,16 @@
   function renderTabs() {
     const q = searchQuery.trim();
     const pool = getVisiblePool();
-    const counts = { all: pool.length, fav: 0 };
+    const counts = { all: pool.length, no_album: 0, fav: 0 };
     for (const t of pool) {
       counts[t.category] = (counts[t.category] || 0) + 1;
+      if (isNamedNoAlbum(t)) counts.no_album++;
       if (favorites.has(t.wemId)) counts.fav++;
     }
 
     tabBar.innerHTML = '';
     for (const tab of TABS) {
-      if (isCloudMode() && tab.key === '未归类' && !counts[tab.key]) continue;
+      if (isCloudMode() && (tab.key === '未归类' || tab.key === 'no_album') && !counts[tab.key]) continue;
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.role = 'tab';
@@ -1288,7 +1295,7 @@
       stopPlayback(true);
       cloudTrackDuration = 0;
       cloudAudio.dataset.wemId = '';
-      if (mode === 'cloud' && activeTab === '未归类') activeTab = 'all';
+      if (mode === 'cloud' && (activeTab === '未归类' || activeTab === 'no_album')) activeTab = 'all';
       if (mode === 'cloud') selectedFilters.codecLabel.clear();
       ensureValidSelection();
       renderFilterPanel();
