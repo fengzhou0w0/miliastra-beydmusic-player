@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>千星奇域背景音乐播放站</title>
   <link rel="icon" type="image/svg+xml" href="assets/logo.svg">
-  <link rel="stylesheet" href="styles.css?v=20261227e">
+  <link rel="stylesheet" href="styles.css?v=20261227g">
 </head>
 <body>
   <div id="sidebarBackdrop" class="sidebar-backdrop" hidden></div>
@@ -23,6 +23,13 @@
         <span class="sidebar-item-text">
           <span class="sidebar-item-name">千星奇域背景音乐播放站</span>
           <span class="sidebar-item-desc">背景音乐浏览 · 云端试听 · 信息复制</span>
+        </span>
+      </button>
+      <button class="sidebar-item" type="button" data-view="genshin">
+        <span class="sidebar-item-icon" aria-hidden="true">♬</span>
+        <span class="sidebar-item-text">
+          <span class="sidebar-item-name">原神背景音乐播放站</span>
+          <span class="sidebar-item-desc">本体音乐 · 本地解码 · 地区检索</span>
         </span>
       </button>
       <button class="sidebar-item" type="button" data-view="mashup">
@@ -65,7 +72,16 @@
                 <li><strong>本地 / 云端播放：</strong>点 <strong>「选择原神目录」</strong> 选中 <code>Genshin Impact Game</code>（或下级目录）离线播放；没装游戏点 <strong>「切换云端播放」</strong> 直接试听。</li>
                 <li><strong>找歌与筛选：</strong>搜索歌名、ID 或简码（回车播第一首），点 <strong>「筛选」</strong> 按专辑、作曲、编曲、乐队组合过滤。</li>
                 <li><strong>收藏与复制：</strong>点左侧 <strong>☆</strong> 收藏，右侧支持跳转网易云发布页并一键复制各项信息。</li>
-                <li><strong>切换模块：</strong>点左上角 <strong>☰</strong> 打开侧栏，可切换至 <strong>拼好歌工作台</strong> 或 <strong>音效试听站</strong>。</li>
+                <li><strong>切换模块：</strong>点左上角 <strong>☰</strong> 打开侧栏，可在 <strong>千星背景音乐</strong>、<strong>原神本体音乐</strong>、<strong>拼好歌工作台</strong> 与 <strong>音效试听站</strong> 之间切换。</li>
+              </ol>
+            </div>
+            <div id="helpContentGenshin" hidden>
+              <div class="help-title">原神背景音乐播放站 · 使用教程</div>
+              <ol class="help-steps">
+                <li><strong>本地 / 云端播放：</strong>点 <strong>「选择原神目录」</strong> 离线解码 <code>Music*.pck</code>；没装游戏可点 <strong>「切换云端播放」</strong>，会自动过滤掉无云端音源的曲目。</li>
+                <li><strong>找歌与筛选：</strong>按探索/战斗/秘境/剧情标签切换，搜索歌名、WEM ID 或地区，点 <strong>「筛选」</strong> 按地区、专辑、作曲、编曲、编码格式组合过滤。</li>
+                <li><strong>收藏与复制：</strong>点左侧 <strong>☆</strong> 收藏，右侧面板支持一键复制各项信息，匹配到原声的曲目可跳转网易云发布页。</li>
+                <li><strong>切换模块：</strong>点左上角 <strong>☰</strong> 打开侧栏，可在 4 个模块之间自由切换。</li>
               </ol>
             </div>
             <div id="helpContentMashup" hidden>
@@ -74,7 +90,7 @@
                 <li><strong>关联本地目录：</strong>点 <strong>「选择原神目录」</strong> 选中 <code>Genshin Impact Game</code>（与音乐/音效站共用目录，仅支持本地离线裁剪）。</li>
                 <li><strong>新建与添加片段：</strong>点右侧下拉框新建或切换方案，再点左侧歌曲前的 <strong>+</strong> 添加片段（同一首歌可重复添加）。</li>
                 <li><strong>裁剪与调参：</strong>每段可独立设定起止时间、音量（0%～100%）与倍速（0.50×～2.00×），并支持上下调序。</li>
-                <li><strong>试听与切换：</strong>点片段或方案的 <strong>▶</strong> 循环试听；点左上角 <strong>☰</strong> 侧栏可切换至 <strong>背景音乐播放站</strong> 或 <strong>音效试听站</strong>。</li>
+                <li><strong>试听与切换：</strong>点片段或方案的 <strong>▶</strong> 循环试听；点左上角 <strong>☰</strong> 侧栏可切换至其他模块。</li>
               </ol>
             </div>
             <div id="helpContentSfx" hidden>
@@ -83,7 +99,7 @@
                 <li><strong>本地播放：</strong>点 <strong>「选择原神目录」</strong> 选中 <code>Genshin Impact Game</code>（与音乐/拼好歌共用目录），点击音效即可离线试听。</li>
                 <li><strong>分类与筛选：</strong>切换顶部分类标签，点 <strong>「筛选」</strong> 按名称多级特征过滤，或直接搜索名称、ID、听感关键词。</li>
                 <li><strong>收藏与复制：</strong>点音效前 <strong>☆</strong> 收藏，右侧面板支持一键复制各项信息，默认播完停止。</li>
-                <li><strong>切换模块：</strong>点左上角 <strong>☰</strong> 打开侧栏，可切回 <strong>背景音乐播放站</strong> 或 <strong>拼好歌工作台</strong>。</li>
+                <li><strong>切换模块：</strong>点左上角 <strong>☰</strong> 打开侧栏，可切换至其他模块。</li>
               </ol>
             </div>
             <div class="help-actions">
@@ -315,14 +331,114 @@
         </div>
       </aside>
     </main>
+
+    <!-- 原神本体背景音乐播放站工作区 -->
+    <main id="genshinWorkspace" class="workspace genshin-workspace" hidden>
+      <section class="panel list-panel" aria-label="原神曲目列表">
+        <div class="panel-header list-header">
+          <h2 class="panel-title">曲目列表</h2>
+          <div class="search-box">
+            <input
+              id="giSearchInput"
+              class="search-input"
+              type="search"
+              placeholder="搜索歌名、WEM ID、地区、专辑或内部名，回车播第一首"
+              autocomplete="off"
+            >
+            <button id="giClearSearchBtn" class="search-clear" type="button" title="清空搜索" hidden>×</button>
+          </div>
+          <span id="giTotalBadge" class="panel-count">共 0 首</span>
+        </div>
+
+        <div class="panel-body list-body">
+          <div class="tab-row">
+            <div id="giTabBar" class="tab-bar" role="tablist" aria-label="原神音乐分类标签页"></div>
+            <div id="giFilterAnchor" class="filter-anchor">
+              <button id="giFilterToggleBtn" class="filter-toggle-btn" type="button" aria-expanded="false">
+                <span class="filter-icon">▾</span>
+                <span id="giFilterBtnText">筛选</span>
+              </button>
+              <div id="giFilterPopover" class="filter-popover" hidden>
+                <div class="filter-popover-head">
+                  <span class="filter-popover-title">筛选条件</span>
+                  <button id="giResetFilterBtn" class="btn-reset-filter" type="button">重置筛选</button>
+                </div>
+                <div id="giFilterGroups" class="filter-groups"></div>
+              </div>
+            </div>
+          </div>
+
+          <div id="giTrackListScroll" class="track-list-scroll"></div>
+        </div>
+      </section>
+
+      <aside class="panel meta-panel" aria-label="原神曲目信息">
+        <div class="panel-header meta-header">
+          <h2 class="panel-title">曲目信息</h2>
+          <a
+            id="giNeteaseBtn"
+            class="btn-netease-head"
+            href="#"
+            target="_blank"
+            rel="noopener noreferrer"
+            hidden
+          >打开网易云发布页 ↗</a>
+        </div>
+
+        <div class="panel-body meta-body">
+          <div id="giMetaFields" class="meta-grid"></div>
+
+          <div id="giPlayerCard" class="player-card">
+            <div class="player-head">
+              <div id="giPlayerTitle" class="player-title">请选择曲目</div>
+              <div class="player-head-right">
+                <span id="giPlayerState" class="player-state">未播放</span>
+                <button id="giStopBtn" class="btn-stop" type="button" title="停止">⏹</button>
+                <button id="giLoopBtn" class="btn-loop" type="button" title="循环模式：列表循环">列表循环↻</button>
+              </div>
+            </div>
+
+            <div class="player-progress">
+              <span id="giCurTime" class="time-label">00:00</span>
+              <input id="giSeekBar" class="seek-bar" type="range" min="0" max="1000" value="0" disabled>
+              <span id="giDurTime" class="time-label">00:00</span>
+            </div>
+
+            <div class="player-footer">
+              <div class="volume-group">
+                <span class="vol-label" aria-hidden="true">🔊</span>
+                <input id="giVolumeBar" class="volume-bar" type="range" min="0" max="100" value="85" title="音量">
+                <span id="giVolumeVal" class="slider-val">85%</span>
+              </div>
+
+              <div class="transport-group">
+                <button id="giPrevBtn" class="btn-transport" type="button" title="上一首">⏮</button>
+                <button id="giPlayPauseBtn" class="btn-transport btn-play-main" type="button" title="播放">▶</button>
+                <button id="giNextBtn" class="btn-transport" type="button" title="下一首">⏭</button>
+              </div>
+
+              <div class="speed-group">
+                <input id="giSpeedBar" class="speed-bar" type="range" min="0.5" max="2" step="0.01" value="1" title="播放倍速 (0.50 ~ 2.00)">
+                <span id="giSpeedVal" class="slider-val">1.00×</span>
+                <button id="giSpeedPresetBtn" class="btn-speed-preset" type="button" title="按顺序切换倍速：0.5 / 1 / 1.5 / 2">倍速</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </main>
   </div>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script src="data/meta.js?v=20261227e"></script>
-  <script src="data/sfx-meta.js?v=20261227e"></script>
-  <script src="app.js?v=20261227e"></script>
-  <script src="mashup.js?v=20261227e"></script>
-  <script src="sfx.js?v=20261227e"></script>
+  <script src="data/meta.js?v=20261227g"></script>
+  <script src="data/sfx-meta.js?v=20261227g"></script>
+  <script src="data/ww2ogg-codebooks.js?v=20261227g"></script>
+  <script src="data/genshin-music-meta.js?v=20261227g"></script>
+  <script src="ww2ogg.js?v=20261227g"></script>
+  <script src="app.js?v=20261227g"></script>
+  <script src="mashup.js?v=20261227g"></script>
+  <script src="sfx.js?v=20261227g"></script>
+  <script src="genshin-bgm.js?v=20261227g"></script>
 </body>
 </html>

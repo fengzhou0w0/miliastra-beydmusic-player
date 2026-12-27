@@ -52,6 +52,7 @@
   const sidebarItems = Array.from(document.querySelectorAll('.sidebar-item[data-view]'));
   const brandTitle = document.getElementById('brandTitle');
   const bgmWorkspace = document.getElementById('bgmWorkspace');
+  const genshinWorkspace = document.getElementById('genshinWorkspace');
   const sfxWorkspace = document.getElementById('sfxWorkspace');
   const pickDirBtn = document.getElementById('pickDirBtn');
   const modeToggleBtn = document.getElementById('modeToggleBtn');
@@ -60,6 +61,7 @@
   const helpToggleBtn = document.getElementById('helpToggleBtn');
   const helpPopover = document.getElementById('helpPopover');
   const helpContentBgm = document.getElementById('helpContentBgm');
+  const helpContentGenshin = document.getElementById('helpContentGenshin');
   const helpContentMashup = document.getElementById('helpContentMashup');
   const helpContentSfx = document.getElementById('helpContentSfx');
   const initAppBtn = document.getElementById('initAppBtn');
@@ -227,11 +229,11 @@
   let dirLoaded = false;
   let savedHandle = null;
   let playMode = 'local'; // 'local' | 'cloud'
-  let activeView = 'bgm'; // 'bgm' | 'mashup' | 'sfx'
+  let activeView = 'bgm'; // 'bgm' | 'genshin' | 'mashup' | 'sfx'
   let sidebarOpen = false;
   try {
     const sv = localStorage.getItem(STORAGE_VIEW_KEY);
-    if (sv === 'sfx' || sv === 'mashup' || sv === 'bgm') activeView = sv;
+    if (sv === 'sfx' || sv === 'mashup' || sv === 'genshin' || sv === 'bgm') activeView = sv;
   } catch (_) {}
   let cloudAudio = new Audio();
   cloudAudio.preload = 'metadata';
@@ -377,8 +379,10 @@
   function applyPlayModeUi() {
     const isSfx = activeView === 'sfx';
     const isMashup = activeView === 'mashup';
-    const isCloud = activeView === 'bgm' && playMode === 'cloud';
+    const isGenshin = activeView === 'genshin';
+    const isCloud = (activeView === 'bgm' || activeView === 'genshin') && playMode === 'cloud';
     document.body.classList.toggle('is-sfx-view', isSfx);
+    document.body.classList.toggle('is-genshin-view', isGenshin && !isCloud);
     document.body.classList.toggle('is-cloud-mode', isCloud);
     if (isSfx) {
       modeToggleBtn.textContent = '云端暂不可用';
@@ -410,11 +414,14 @@
         if (isSfx) {
           const cnt = window.BeydSfxApp ? window.BeydSfxApp.getIndexedCount() : 0;
           dirStatus.textContent = `已就绪 · ${cnt} 条`;
+        } else if (isGenshin) {
+          const cnt = window.GenshinBgmApp ? window.GenshinBgmApp.getIndexedCount() : 0;
+          dirStatus.textContent = cnt > 0 ? `已就绪 · ${cnt} 首` : '需选择含 AudioAssets 的目录';
         } else {
           const count = allTracks.filter(t => t.stream).length;
           dirStatus.textContent = `已就绪 · ${count} 首`;
         }
-        dirStatus.classList.add('is-ready');
+        dirStatus.classList.toggle('is-ready', isGenshin ? (window.GenshinBgmApp && window.GenshinBgmApp.getIndexedCount() > 0) : true);
         restoreDirBtn.hidden = true;
         resetDirBtn.hidden = false;
         pickDirBtn.textContent = '更换目录';
@@ -455,7 +462,7 @@
   }
 
   function applyActiveView(view, persist) {
-    const next = (view === 'sfx' || view === 'mashup') ? view : 'bgm';
+    const next = (view === 'sfx' || view === 'mashup' || view === 'genshin') ? view : 'bgm';
     const prev = activeView;
     activeView = next;
     if (persist) {
@@ -465,6 +472,8 @@
     if (prev !== next) {
       if (prev === 'bgm') {
         stopPlayback(false);
+      } else if (prev === 'genshin' && window.GenshinBgmApp) {
+        window.GenshinBgmApp.onViewDeactivated();
       } else if (prev === 'mashup') {
         if (window.BeydMashup && window.BeydMashup.close) window.BeydMashup.close();
       } else if (prev === 'sfx' && window.BeydSfxApp) {
@@ -474,9 +483,12 @@
 
     const isSfx = activeView === 'sfx';
     const isMashup = activeView === 'mashup';
-    if (bgmWorkspace) bgmWorkspace.hidden = isSfx;
+    const isGenshin = activeView === 'genshin';
+    if (bgmWorkspace) bgmWorkspace.hidden = (isSfx || isGenshin);
+    if (genshinWorkspace) genshinWorkspace.hidden = !isGenshin;
     if (sfxWorkspace) sfxWorkspace.hidden = !isSfx;
     if (helpContentBgm) helpContentBgm.hidden = activeView !== 'bgm';
+    if (helpContentGenshin) helpContentGenshin.hidden = !isGenshin;
     if (helpContentMashup) helpContentMashup.hidden = !isMashup;
     if (helpContentSfx) helpContentSfx.hidden = !isSfx;
 
@@ -490,6 +502,7 @@
 
     const titleMap = {
       bgm: '千星奇域背景音乐播放站',
+      genshin: '原神背景音乐播放站',
       mashup: '千星奇域拼好歌工作台',
       sfx: '千星奇域音效试听站'
     };
@@ -506,6 +519,7 @@
 
     applyPlayModeUi();
     if (isSfx && window.BeydSfxApp) window.BeydSfxApp.onViewActivated();
+    if (isGenshin && window.GenshinBgmApp) window.GenshinBgmApp.onViewActivated();
   }
 
   function setPlayerState(text, playingFlag) {
@@ -625,6 +639,34 @@
     return matched;
   }
 
+  async function resolveAudioAssetsDir(rootHandle) {
+    const candidates = [
+      ['YuanShen_Data', 'StreamingAssets', 'AudioAssets'],
+      ['StreamingAssets', 'AudioAssets'],
+      ['AudioAssets'],
+      []
+    ];
+    for (const chain of candidates) {
+      let cur = rootHandle;
+      let ok = true;
+      for (const seg of chain) {
+        try {
+          cur = await cur.getDirectoryHandle(seg);
+        } catch (_) {
+          ok = false;
+          break;
+        }
+      }
+      if (!ok) continue;
+      for await (const [name, handle] of cur.entries()) {
+        if (handle.kind === 'file' && /^music\d+\.pck$/i.test(name)) {
+          return cur;
+        }
+      }
+    }
+    return null;
+  }
+
   async function resolveBeyondUgcDir(rootHandle) {
     const candidates = [
       ['YuanShen_Data', 'StreamingAssets', 'AudioAssets', 'BeyondUGC'],
@@ -677,19 +719,22 @@
     }
 
     const ugcDir = await resolveBeyondUgcDir(rootHandle);
-    if (!ugcDir) {
+    const audioDir = await resolveAudioAssetsDir(rootHandle);
+    if (!ugcDir && !audioDir) {
       if (playMode === 'local') dirStatus.textContent = '目录不匹配';
-      showToast('未找到 BeyondUGC 目录下的千星音频包');
+      showToast('未找到 AudioAssets 或 BeyondUGC 目录下的音频包');
       return false;
     }
 
     const pckFiles = [];
-    for await (const [name, handle] of ugcDir.entries()) {
-      if (handle.kind === 'file' && /^beydmusic\d+\.pck$/i.test(name)) {
-        pckFiles.push(await handle.getFile());
+    if (ugcDir) {
+      for await (const [name, handle] of ugcDir.entries()) {
+        if (handle.kind === 'file' && /^beydmusic\d+\.pck$/i.test(name)) {
+          pckFiles.push(await handle.getFile());
+        }
       }
+      pckFiles.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
     }
-    pckFiles.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
 
     if (window.BeydMashup && window.BeydMashup.stopIfPlaying) {
       window.BeydMashup.stopIfPlaying();
@@ -705,8 +750,13 @@
     }
 
     let sfxMatched = 0;
-    if (window.BeydSfxApp && window.BeydSfxApp.onUgcDirReady) {
+    if (ugcDir && window.BeydSfxApp && window.BeydSfxApp.onUgcDirReady) {
       sfxMatched = await window.BeydSfxApp.onUgcDirReady(ugcDir);
+    }
+
+    let giMatched = 0;
+    if (audioDir && window.GenshinBgmApp && window.GenshinBgmApp.onAudioAssetsDirReady) {
+      giMatched = await window.GenshinBgmApp.onAudioAssetsDirReady(audioDir);
     }
 
     dirLoaded = true;
@@ -719,9 +769,13 @@
       applyPlayModeUi();
       setPlayerState(isPlaying ? '播放中' : (isPaused ? '已暂停' : '已就绪'), isPlaying);
     }
-    showToast(activeView === 'sfx'
-      ? `已关联音效库，共 ${sfxMatched} 条音效`
-      : `已关联 ${pckFiles.length} 个包，共 ${totalMatched} 首音频`);
+    if (activeView === 'sfx') {
+      showToast(`已关联音效库，共 ${sfxMatched} 条音效`);
+    } else if (activeView === 'genshin') {
+      showToast(giMatched > 0 ? `已关联原神本体音乐，共 ${giMatched} 首` : '未找到 AudioAssets/Music*.pck，请选择 Genshin Impact Game');
+    } else {
+      showToast(`已关联 ${pckFiles.length} 个包，共 ${totalMatched} 首音频`);
+    }
 
     renderList();
     renderMeta();
@@ -1381,7 +1435,7 @@
   }
 
   modeToggleBtn.addEventListener('click', () => {
-    if (activeView !== 'bgm') return;
+    if (activeView !== 'bgm' && activeView !== 'genshin') return;
     stopPlayback(true);
     cloudTrackDuration = 0;
     cloudAudio.dataset.wemId = '';
@@ -1393,9 +1447,14 @@
     if (window.BeydSfxApp && window.BeydSfxApp.onPlayModeChanged) {
       window.BeydSfxApp.onPlayModeChanged(playMode);
     }
+    if (window.GenshinBgmApp && window.GenshinBgmApp.onPlayModeChanged) {
+      window.GenshinBgmApp.onPlayModeChanged(playMode);
+    }
     setPlayerState(playMode === 'cloud' ? '云端就绪' : (dirLoaded ? '已就绪' : '未关联目录'), false);
     if (playMode === 'cloud') {
-      showToast(activeView === 'sfx' ? '已切换至云端播放（在线音效库）' : '已切换至云端播放（网易云音源）');
+      showToast(activeView === 'genshin'
+        ? '已切换至云端播放（网易云音源，已过滤无云端曲目）'
+        : '已切换至云端播放（网易云音源）');
     } else {
       showToast('已切换至本地播放');
     }
@@ -1444,6 +1503,9 @@
     }
     if (window.BeydSfxApp && window.BeydSfxApp.onDirReset) {
       window.BeydSfxApp.onDirReset();
+    }
+    if (window.GenshinBgmApp && window.GenshinBgmApp.onDirReset) {
+      window.GenshinBgmApp.onDirReset();
     }
     stopPlayback(true);
     clearLocalStreams();
@@ -1712,7 +1774,7 @@
       const keysToRemove = [];
       for (let i = 0; i < localStorage.length; i++) {
         const k = localStorage.key(i);
-        if (k && (k.startsWith('beydmusic_') || k.startsWith('beydsfx_'))) keysToRemove.push(k);
+        if (k && (k.startsWith('beydmusic_') || k.startsWith('beydsfx_') || k.startsWith('genshinbgm_'))) keysToRemove.push(k);
       }
       keysToRemove.forEach(k => localStorage.removeItem(k));
     } catch (_) {}
