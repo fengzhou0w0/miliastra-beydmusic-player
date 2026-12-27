@@ -292,6 +292,26 @@ body.is-mashup-mode .brand-title {
   color: #bff0d8;
 }
 
+body.is-mashup-mode .btn-sidebar-toggle {
+  color: #bff0d8;
+  border-color: rgba(94, 194, 157, 0.5);
+  background: rgba(63, 168, 125, 0.14);
+}
+
+body.is-mashup-mode .btn-sidebar-toggle:hover {
+  background: rgba(63, 168, 125, 0.28);
+  border-color: rgba(134, 224, 184, 0.78);
+}
+
+body.is-mashup-mode .app-sidebar {
+  border-right-color: rgba(94, 194, 157, 0.5);
+}
+
+body.is-mashup-mode .sidebar-item.is-active {
+  background: rgba(63, 168, 125, 0.2);
+  border-color: rgba(94, 194, 157, 0.62);
+}
+
 body.is-mashup-mode .panel-header {
   background: linear-gradient(90deg, rgba(63, 168, 125, 0.22), rgba(63, 168, 125, 0.04));
   border-bottom-color: rgba(94, 194, 157, 0.32);
@@ -2276,6 +2296,11 @@ body.is-cloud-mode .sidebar-item.is-active {
   color: #16181f;
   background: linear-gradient(140deg, #f3d796, #c99d49);
   flex-shrink: 0;
+}
+
+.sidebar-item[data-view="mashup"] .sidebar-item-icon {
+  background: linear-gradient(140deg, #b9a4f4, #7c62cc);
+  color: #ffffff;
 }
 
 .sidebar-item[data-view="sfx"] .sidebar-item-icon {

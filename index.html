@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>千星奇域背景音乐播放站</title>
   <link rel="icon" type="image/svg+xml" href="assets/logo.svg">
-  <link rel="stylesheet" href="styles.css?v=20261227d">
+  <link rel="stylesheet" href="styles.css?v=20261227e">
 </head>
 <body>
   <div id="sidebarBackdrop" class="sidebar-backdrop" hidden></div>
@@ -22,14 +22,21 @@
         <span class="sidebar-item-icon" aria-hidden="true">♪</span>
         <span class="sidebar-item-text">
           <span class="sidebar-item-name">千星奇域背景音乐播放站</span>
-          <span class="sidebar-item-desc">背景音乐浏览 · 云端试听 · 拼好歌</span>
+          <span class="sidebar-item-desc">背景音乐浏览 · 云端试听 · 信息复制</span>
+        </span>
+      </button>
+      <button class="sidebar-item" type="button" data-view="mashup">
+        <span class="sidebar-item-icon" aria-hidden="true">♫</span>
+        <span class="sidebar-item-text">
+          <span class="sidebar-item-name">千星奇域拼好歌工作台</span>
+          <span class="sidebar-item-desc">多段裁剪拼接 · 独立调音调速</span>
         </span>
       </button>
       <button class="sidebar-item" type="button" data-view="sfx">
         <span class="sidebar-item-icon" aria-hidden="true">✦</span>
         <span class="sidebar-item-text">
           <span class="sidebar-item-name">千星奇域音效试听站</span>
-          <span class="sidebar-item-desc">音效库检索 · 本地解码 · 在线试听</span>
+          <span class="sidebar-item-desc">音效库检索 · 级联筛选 · 本地解码</span>
         </span>
       </button>
     </nav>
@@ -48,7 +55,6 @@
         <button id="restoreDirBtn" class="btn-ghost" type="button" hidden>恢复上次目录</button>
         <button id="pickDirBtn" class="btn-primary" type="button">选择原神目录</button>
         <button id="resetDirBtn" class="btn-ghost-danger" type="button" hidden>重置目录</button>
-        <button id="mashupToggleBtn" class="btn-mashup" type="button">拼好歌</button>
         <button id="modeToggleBtn" class="btn-mode" type="button">切换云端播放</button>
         <div id="helpAnchor" class="help-anchor">
           <button id="helpToggleBtn" class="btn-ghost-blue" type="button" aria-expanded="false">使用教程</button>
@@ -57,18 +63,27 @@
               <div class="help-title">背景音乐播放站 · 使用教程</div>
               <ol class="help-steps">
                 <li><strong>本地 / 云端播放：</strong>点 <strong>「选择原神目录」</strong> 选中 <code>Genshin Impact Game</code>（或下级目录）离线播放；没装游戏点 <strong>「切换云端播放」</strong> 直接试听。</li>
-                <li><strong>找歌与收藏：</strong>搜索歌名、ID 或简码（回车播第一首），点 <strong>「筛选」</strong> 组合过滤，点左侧 <strong>☆</strong> 收藏。</li>
-                <li><strong>拼好歌：</strong>本地模式下点 <strong>「拼好歌」</strong>，用歌曲前 <strong>+</strong> 添加片段，调整起止、音量与倍速后点 <strong>▶</strong> 试听。</li>
-                <li><strong>切换音效站：</strong>点左上角 <strong>☰</strong> 打开侧栏，可切换至 <strong>千星奇域音效试听站</strong>。</li>
+                <li><strong>找歌与筛选：</strong>搜索歌名、ID 或简码（回车播第一首），点 <strong>「筛选」</strong> 按专辑、作曲、编曲、乐队组合过滤。</li>
+                <li><strong>收藏与复制：</strong>点左侧 <strong>☆</strong> 收藏，右侧支持跳转网易云发布页并一键复制各项信息。</li>
+                <li><strong>切换模块：</strong>点左上角 <strong>☰</strong> 打开侧栏，可切换至 <strong>拼好歌工作台</strong> 或 <strong>音效试听站</strong>。</li>
+              </ol>
+            </div>
+            <div id="helpContentMashup" hidden>
+              <div class="help-title">拼好歌工作台 · 使用教程</div>
+              <ol class="help-steps">
+                <li><strong>关联本地目录：</strong>点 <strong>「选择原神目录」</strong> 选中 <code>Genshin Impact Game</code>（与音乐/音效站共用目录，仅支持本地离线裁剪）。</li>
+                <li><strong>新建与添加片段：</strong>点右侧下拉框新建或切换方案，再点左侧歌曲前的 <strong>+</strong> 添加片段（同一首歌可重复添加）。</li>
+                <li><strong>裁剪与调参：</strong>每段可独立设定起止时间、音量（0%～100%）与倍速（0.50×～2.00×），并支持上下调序。</li>
+                <li><strong>试听与切换：</strong>点片段或方案的 <strong>▶</strong> 循环试听；点左上角 <strong>☰</strong> 侧栏可切换至 <strong>背景音乐播放站</strong> 或 <strong>音效试听站</strong>。</li>
               </ol>
             </div>
             <div id="helpContentSfx" hidden>
               <div class="help-title">音效试听站 · 使用教程</div>
               <ol class="help-steps">
-                <li><strong>本地播放：</strong>点 <strong>「选择原神目录」</strong> 选中 <code>Genshin Impact Game</code>（与背景音乐站共用目录），点击音效即可离线试听。</li>
+                <li><strong>本地播放：</strong>点 <strong>「选择原神目录」</strong> 选中 <code>Genshin Impact Game</code>（与音乐/拼好歌共用目录），点击音效即可离线试听。</li>
                 <li><strong>分类与筛选：</strong>切换顶部分类标签，点 <strong>「筛选」</strong> 按名称多级特征过滤，或直接搜索名称、ID、听感关键词。</li>
                 <li><strong>收藏与复制：</strong>点音效前 <strong>☆</strong> 收藏，右侧面板支持一键复制各项信息，默认播完停止。</li>
-                <li><strong>切换背景音乐站：</strong>点左上角 <strong>☰</strong> 打开侧栏，可切回 <strong>千星奇域背景音乐播放站</strong>。</li>
+                <li><strong>切换模块：</strong>点左上角 <strong>☰</strong> 打开侧栏，可切回 <strong>背景音乐播放站</strong> 或 <strong>拼好歌工作台</strong>。</li>
               </ol>
             </div>
             <div class="help-actions">
@@ -304,10 +319,10 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script src="data/meta.js?v=20261227d"></script>
-  <script src="data/sfx-meta.js?v=20261227d"></script>
-  <script src="app.js?v=20261227d"></script>
-  <script src="mashup.js?v=20261227d"></script>
-  <script src="sfx.js?v=20261227d"></script>
+  <script src="data/meta.js?v=20261227e"></script>
+  <script src="data/sfx-meta.js?v=20261227e"></script>
+  <script src="app.js?v=20261227e"></script>
+  <script src="mashup.js?v=20261227e"></script>
+  <script src="sfx.js?v=20261227e"></script>
 </body>
 </html>

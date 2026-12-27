@@ -55,12 +55,12 @@
   const sfxWorkspace = document.getElementById('sfxWorkspace');
   const pickDirBtn = document.getElementById('pickDirBtn');
   const modeToggleBtn = document.getElementById('modeToggleBtn');
-  const mashupToggleBtn = document.getElementById('mashupToggleBtn');
   const restoreDirBtn = document.getElementById('restoreDirBtn');
   const helpAnchor = document.getElementById('helpAnchor');
   const helpToggleBtn = document.getElementById('helpToggleBtn');
   const helpPopover = document.getElementById('helpPopover');
   const helpContentBgm = document.getElementById('helpContentBgm');
+  const helpContentMashup = document.getElementById('helpContentMashup');
   const helpContentSfx = document.getElementById('helpContentSfx');
   const initAppBtn = document.getElementById('initAppBtn');
   const resetDirBtn = document.getElementById('resetDirBtn');
@@ -227,11 +227,11 @@
   let dirLoaded = false;
   let savedHandle = null;
   let playMode = 'local'; // 'local' | 'cloud'
-  let activeView = 'bgm'; // 'bgm' | 'sfx'
+  let activeView = 'bgm'; // 'bgm' | 'mashup' | 'sfx'
   let sidebarOpen = false;
   try {
     const sv = localStorage.getItem(STORAGE_VIEW_KEY);
-    if (sv === 'sfx' || sv === 'bgm') activeView = sv;
+    if (sv === 'sfx' || sv === 'mashup' || sv === 'bgm') activeView = sv;
   } catch (_) {}
   let cloudAudio = new Audio();
   cloudAudio.preload = 'metadata';
@@ -376,13 +376,18 @@
 
   function applyPlayModeUi() {
     const isSfx = activeView === 'sfx';
-    const isCloud = !isSfx && playMode === 'cloud';
+    const isMashup = activeView === 'mashup';
+    const isCloud = activeView === 'bgm' && playMode === 'cloud';
     document.body.classList.toggle('is-sfx-view', isSfx);
     document.body.classList.toggle('is-cloud-mode', isCloud);
     if (isSfx) {
       modeToggleBtn.textContent = '云端暂不可用';
       modeToggleBtn.disabled = true;
       modeToggleBtn.title = '云端音效库暂不可用，请使用本地原神目录播放';
+    } else if (isMashup) {
+      modeToggleBtn.textContent = '仅支持本地';
+      modeToggleBtn.disabled = true;
+      modeToggleBtn.title = '拼好歌工作台仅支持本地原神目录离线裁剪拼接';
     } else {
       modeToggleBtn.textContent = isCloud ? '切换本地播放' : '切换云端播放';
       modeToggleBtn.disabled = false;
@@ -398,17 +403,9 @@
       pickDirBtn.hidden = true;
       restoreDirBtn.hidden = true;
       resetDirBtn.hidden = true;
-      if (mashupToggleBtn) mashupToggleBtn.hidden = true;
-      if (window.BeydMashup && window.BeydMashup.isOpen()) {
-        window.BeydMashup.close();
-      }
     } else {
       dirStatus.classList.remove('is-cloud');
       pickDirBtn.hidden = false;
-      if (mashupToggleBtn) mashupToggleBtn.hidden = isSfx;
-      if (isSfx && window.BeydMashup && window.BeydMashup.isOpen()) {
-        window.BeydMashup.close();
-      }
       if (dirLoaded) {
         if (isSfx) {
           const cnt = window.BeydSfxApp ? window.BeydSfxApp.getIndexedCount() : 0;
@@ -458,7 +455,7 @@
   }
 
   function applyActiveView(view, persist) {
-    const next = view === 'sfx' ? 'sfx' : 'bgm';
+    const next = (view === 'sfx' || view === 'mashup') ? view : 'bgm';
     const prev = activeView;
     activeView = next;
     if (persist) {
@@ -467,19 +464,36 @@
 
     if (prev !== next) {
       if (prev === 'bgm') {
-        if (window.BeydMashup && window.BeydMashup.stopIfPlaying) window.BeydMashup.stopIfPlaying();
         stopPlayback(false);
+      } else if (prev === 'mashup') {
+        if (window.BeydMashup && window.BeydMashup.close) window.BeydMashup.close();
       } else if (prev === 'sfx' && window.BeydSfxApp) {
         window.BeydSfxApp.onViewDeactivated();
       }
     }
 
     const isSfx = activeView === 'sfx';
+    const isMashup = activeView === 'mashup';
     if (bgmWorkspace) bgmWorkspace.hidden = isSfx;
     if (sfxWorkspace) sfxWorkspace.hidden = !isSfx;
-    if (helpContentBgm) helpContentBgm.hidden = isSfx;
+    if (helpContentBgm) helpContentBgm.hidden = activeView !== 'bgm';
+    if (helpContentMashup) helpContentMashup.hidden = !isMashup;
     if (helpContentSfx) helpContentSfx.hidden = !isSfx;
-    const titleText = isSfx ? '千星奇域音效试听站' : '千星奇域背景音乐播放站';
+
+    if (window.BeydMashup) {
+      if (isMashup) {
+        if (!window.BeydMashup.isOpen()) window.BeydMashup.open();
+      } else if (window.BeydMashup.isOpen()) {
+        window.BeydMashup.close();
+      }
+    }
+
+    const titleMap = {
+      bgm: '千星奇域背景音乐播放站',
+      mashup: '千星奇域拼好歌工作台',
+      sfx: '千星奇域音效试听站'
+    };
+    const titleText = titleMap[activeView] || titleMap.bgm;
     if (brandTitle) brandTitle.textContent = titleText;
     document.title = titleText;
 
@@ -1367,7 +1381,7 @@
   }
 
   modeToggleBtn.addEventListener('click', () => {
-    if (activeView === 'sfx') return;
+    if (activeView !== 'bgm') return;
     stopPlayback(true);
     cloudTrackDuration = 0;
     cloudAudio.dataset.wemId = '';
@@ -1752,6 +1766,7 @@
     getTrackByWemId: (id) => trackByWemId.get(Number(id)) || null,
     isDirLoaded: () => dirLoaded,
     getPlayMode: () => playMode,
+    getActiveView: () => activeView,
     getVolumePct: () => Math.round(Number(volumeBar.value)),
     getPlaybackRate: () => playbackRate,
     decodeChannelFrame,

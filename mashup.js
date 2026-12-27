@@ -3,7 +3,6 @@
 
   const STORAGE_MASHUPS_KEY = 'beydmusic_mashups_v1';
 
-  const mashupToggleBtn = document.getElementById('mashupToggleBtn');
   const metaHeader = document.getElementById('metaHeader');
   const metaFields = document.getElementById('metaFields');
   const mashupHeader = document.getElementById('mashupHeader');
@@ -990,8 +989,6 @@
     metaFields.hidden = isOpen;
     mashupHeader.hidden = !isOpen;
     mashupPanel.hidden = !isOpen;
-    mashupToggleBtn.textContent = isOpen ? '返回主界面' : '拼好歌';
-    mashupToggleBtn.classList.toggle('is-active', isOpen);
     setPickerOpen(false);
 
     const b = bridge();
@@ -1026,15 +1023,6 @@
   }
 
   // 事件绑定
-  mashupToggleBtn.addEventListener('click', () => {
-    const b = bridge();
-    if (!isOpen && b && b.getPlayMode() === 'cloud') {
-      b.showToast('「拼好歌」仅在本地模式下可用');
-      return;
-    }
-    setOpen(!isOpen);
-  });
-
   mashupPickerBtn.addEventListener('click', (e) => {
     e.stopPropagation();
     setPickerOpen(!pickerOpen);
@@ -1113,4 +1101,8 @@
     addSegment,
     refresh: () => { if (isOpen) renderAll(); }
   };
+
+  if (bridge() && bridge().getActiveView && bridge().getActiveView() === 'mashup') {
+    setOpen(true);
+  }
 })();
