@@ -21,6 +21,7 @@
     { key: '其他音乐', name: '其他音乐', color: '#78a4d8' },
     { key: '未归类', name: '未归类', color: '#8f9cb2' },
     { key: '无专辑', name: '无专辑', color: '#9ab0a6' },
+    { key: '重复音频', name: '重复音频', color: '#9c92b8' },
     { key: 'fav', name: '音乐收藏', color: '#e5b869' }
   ];
 
@@ -31,7 +32,8 @@
     '剧情与过场': '#e5b869',
     '其他音乐': '#78a4d8',
     '未归类': '#8f9cb2',
-    '无专辑': '#9ab0a6'
+    '无专辑': '#9ab0a6',
+    '重复音频': '#9c92b8'
   };
 
   // DOM 引用
@@ -818,7 +820,7 @@
 
     tabBar.innerHTML = '';
     for (const tab of TABS) {
-      if (isCloudMode() && (tab.key === '未归类' || tab.key === '无专辑') && !counts[tab.key]) continue;
+      if (isCloudMode() && (tab.key === '未归类' || tab.key === '无专辑' || tab.key === '重复音频') && !counts[tab.key]) continue;
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.role = 'tab';
@@ -1290,7 +1292,7 @@
       stopPlayback(true);
       cloudTrackDuration = 0;
       cloudAudio.dataset.wemId = '';
-      if (mode === 'cloud' && (activeTab === '未归类' || activeTab === '无专辑')) activeTab = 'all';
+      if (mode === 'cloud' && (activeTab === '未归类' || activeTab === '无专辑' || activeTab === '重复音频')) activeTab = 'all';
       if (mode === 'cloud') selectedFilters.codecLabel.clear();
       ensureValidSelection();
       renderFilterPanel();
