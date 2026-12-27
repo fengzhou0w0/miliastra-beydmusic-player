@@ -19,6 +19,8 @@
     { key: '秘境音乐', name: '秘境音乐', color: '#9e8fd8' },
     { key: '剧情与过场', name: '剧情与过场', color: '#e5b869' },
     { key: '其他音乐', name: '其他音乐', color: '#78a4d8' },
+    { key: '角色PV与演示', name: '角色PV与演示', color: '#d995c4' },
+    { key: 'EP与单曲', name: 'EP与单曲', color: '#e2b07e' },
     { key: '未归类', name: '未归类', color: '#8f9cb2' },
     { key: '无专辑', name: '无专辑', color: '#9ab0a6' },
     { key: '重复音频', name: '重复音频', color: '#9c92b8' },
@@ -31,6 +33,8 @@
     '秘境音乐': '#9e8fd8',
     '剧情与过场': '#e5b869',
     '其他音乐': '#78a4d8',
+    '角色PV与演示': '#d995c4',
+    'EP与单曲': '#e2b07e',
     '未归类': '#8f9cb2',
     '无专辑': '#9ab0a6',
     '重复音频': '#9c92b8'
@@ -90,6 +94,7 @@
     songUrl: m.songUrl || '',
     description: m.description || '',
     maps: m.maps || '',
+    cloudOnly: Boolean(m.cloudOnly),
     rawLoc: null,
     stream: null
   }));
@@ -97,7 +102,11 @@
 
   function bridge() { return window.BeydPlayerBridge || null; }
   function isCloudMode() { const b = bridge(); return Boolean(b && b.getPlayMode && b.getPlayMode() === 'cloud'); }
-  function getVisiblePool() { return isCloudMode() ? allTracks.filter(t => Boolean(t.songId)) : allTracks; }
+  function getVisiblePool() {
+    return isCloudMode()
+      ? allTracks.filter(t => Boolean(t.songId))
+      : allTracks.filter(t => !t.cloudOnly);
+  }
   function toast(msg) { const b = bridge(); if (b && b.showToast) b.showToast(msg); }
   function copyText(label, val) { const b = bridge(); if (b && b.copyText) b.copyText(label, val); }
 
@@ -820,7 +829,7 @@
 
     tabBar.innerHTML = '';
     for (const tab of TABS) {
-      if (isCloudMode() && (tab.key === '未归类' || tab.key === '无专辑' || tab.key === '重复音频') && !counts[tab.key]) continue;
+      if (tab.key !== 'all' && tab.key !== 'fav' && !counts[tab.key]) continue;
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.role = 'tab';
@@ -875,7 +884,7 @@
     const metaInline = document.createElement('div');
     metaInline.className = 'track-inline';
     metaInline.innerHTML = `
-      <span class="track-id">${escapeHtml(String(t.wemId))}</span>
+      <span class="track-id">${escapeHtml(t.cloudOnly ? '仅云端' : String(t.wemId))}</span>
       <span class="track-dur">${escapeHtml(fmtTime(t.duration))}</span>
       <span class="track-cat-pill" style="--cat-color: ${catColor}">${escapeHtml(t.category)}</span>
       <span class="track-order">${escapeHtml(t.region === '其他地区' ? '—' : t.region)}</span>
@@ -950,11 +959,11 @@
     }
 
     const isCloud = isCloudMode();
-    const pkgFile = t.rawLoc ? t.rawLoc.fileName : (dirLoaded ? '未匹配' : '未关联游戏目录');
+    const pkgFile = t.cloudOnly ? '仅云端（无本地音频）' : (t.rawLoc ? t.rawLoc.fileName : (dirLoaded ? '未匹配' : '未关联游戏目录'));
     const effDur = (isCloud && t.wemId === selectedWemId && cloudTrackDuration > 0) ? cloudTrackDuration : t.duration;
     const fields = [
       { label: '曲目名称', value: t.name, mono: false },
-      { label: 'WEM ID', value: String(t.wemId), mono: true },
+      { label: 'WEM ID', value: t.cloudOnly ? '仅云端' : String(t.wemId), mono: !t.cloudOnly },
       { label: '分类', value: t.category, mono: false },
       { label: '所属地区', value: t.region || '—', mono: false },
       { label: '时长', value: fmtTime(effDur), mono: true },
@@ -1270,7 +1279,7 @@
     const pool = getVisiblePool();
     if (pool.length === 0) return;
     const cur = getSelected();
-    if (!cur || (isCloudMode() && !cur.songId)) {
+    if (!cur || (isCloudMode() ? !cur.songId : cur.cloudOnly)) {
       selectedWemId = pool[0].wemId;
     }
   }
@@ -1297,6 +1306,10 @@
       ensureValidSelection();
       renderFilterPanel();
       renderList();
+      if (activeTab !== 'all' && activeTab !== 'fav' && !getVisiblePool().some(t => t.category === activeTab)) {
+        activeTab = 'all';
+        renderList();
+      }
       renderMeta();
       setPlayerState(mode === 'cloud' ? '云端就绪' : (dirLoaded ? '已就绪' : '未关联目录'), false);
     },
