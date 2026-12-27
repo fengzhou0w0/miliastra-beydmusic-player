@@ -1,10 +1,34 @@
-# 千星奇域背景音乐播放站
+<h1 align="center">千星奇域背景音乐播放站</h1>
 
-> ### 👉 **[点击立即打开在线播放站](https://fengzhou0w0.github.io/miliastra-beydmusic-player/)**
->
-> 打开即用，建议在电脑端使用新版 **Chrome** 或 **Edge** 访问。
+<table>
+  <tr>
+    <td width="136" align="center" valign="middle">
+      <img src="./assets/logo.svg" width="112" height="112" alt="千星奇域背景音乐播放站 Logo">
+    </td>
+    <td valign="middle">
+      <p>专为《原神》「千星奇域」打造的 <strong>背景音乐浏览、试听与裁剪拼接工具</strong>：无需解包、不占硬盘，打开网页即可畅听全部 <strong>207 首</strong>背景音乐。</p>
+      <p>支持本地读取游戏音频包零写盘实时解码、云端一键试听，以及多片段独立调音调速的<strong>拼好歌工作台</strong>。</p>
+    </td>
+  </tr>
+</table>
 
-一款专为《原神》「千星奇域」打造的背景音乐浏览、试听与裁剪拼接工具。无需解包、不占硬盘，打开网页就能听全全部 **207 首**背景音乐。
+<p align="center">
+  <a href="https://fengzhou0w0.github.io/miliastra-beydmusic-player/"><strong>👉 点击立即打开在线播放站</strong></a> |
+  <a href="#本地播放">本地播放</a> |
+  <a href="#拼好歌工作台">拼好歌工作台</a> |
+  <a href="./ACKNOWLEDGMENTS.md">致谢名单</a>
+</p>
+
+<p align="center">
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/License-GPLv3-blue.svg" alt="License: GPL v3" height="20"></a>
+  <a href="https://fengzhou0w0.github.io/miliastra-beydmusic-player/"><img src="https://img.shields.io/badge/%E5%9C%A8%E7%BA%BF%E4%BD%93%E9%AA%8C-GitHub%20Pages-d9b56c.svg" alt="在线体验: GitHub Pages" height="20"></a>
+  <img src="https://img.shields.io/badge/%E6%9B%B2%E5%BA%93%E6%94%B6%E5%BD%95-207%20%E9%A6%96-5eb8a6.svg" alt="曲库收录 207 首" height="20">
+  <img src="https://img.shields.io/badge/%E7%BA%AF%E5%89%8D%E7%AB%AF-%E9%9B%B6%E4%BE%9D%E8%B5%96%E9%9B%B6%E6%9E%84%E5%BB%BA-4F46E5.svg" alt="纯前端 零依赖零构建" height="20">
+</p>
+
+> 打开即用，建议在电脑端使用新版 **Chrome** 或 **Edge** 访问；音频仅在浏览器内存内解码，零写盘、零上传。遵循 **GNU GPL v3.0** 协议开源。
+
+---
 
 ## 本地播放
 
