@@ -11,3 +11,13 @@ desktop.ini
 .idea/
 *.tmp
 *.log
+
+# 本地音频包、解包文本与离线指纹缓存（严禁提交）
+TextMapCHS.json
+*.pck
+*.wem
+*.ogg
+*.mp3
+local_music_fp.json
+hoyomix_ncm_fp.json
+hoyomix_credits.json

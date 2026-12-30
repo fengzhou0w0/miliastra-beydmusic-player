@@ -379,6 +379,7 @@
     let bnkDv = new DataView(await loc.file.slice(loc.bnkOff, loc.bnkOff + probeLen).arrayBuffer());
 
     const scanBank = (dv) => {
+      if (dv.byteLength < 12) return { foundDidx: null, foundData: -1 };
       let pos = 0;
       let foundDidx = null;
       let foundData = -1;
@@ -386,8 +387,9 @@
         const cid = readAscii(dv, pos, 4);
         const csz = dv.getUint32(pos + 4, true);
         const bodyOff = pos + 8;
+        if (csz > dv.byteLength - bodyOff) break;
         if (cid === 'DIDX') {
-          for (let k = 0; k + 12 <= csz && bodyOff + k + 12 <= dv.byteLength; k += 12) {
+          for (let k = 0; k + 12 <= csz; k += 12) {
             if (dv.getUint32(bodyOff + k, true) === item.wemId) {
               foundDidx = {
                 relOff: dv.getUint32(bodyOff + k + 4, true),
@@ -399,7 +401,7 @@
           foundData = bodyOff;
           break;
         }
-        pos += 8 + csz;
+        pos = bodyOff + csz;
       }
       return { foundDidx, foundData };
     };
@@ -412,7 +414,8 @@
     if (!res.foundDidx || res.foundData < 0) return null;
 
     const wemFileOff = loc.bnkOff + res.foundData + res.foundDidx.relOff;
-    const readLen = Math.min(1024, res.foundDidx.size || 1024, loc.file.size - wemFileOff);
+    const maxWemBytes = Math.max(0, loc.bnkOff + loc.bnkSize - wemFileOff);
+    const readLen = Math.min(1024, res.foundDidx.size || 1024, maxWemBytes, loc.file.size - wemFileOff);
     if (readLen < 44) return null;
     const wemBuf = await loc.file.slice(wemFileOff, wemFileOff + readLen).arrayBuffer();
     const streamInfo = parseWemHeader(new DataView(wemBuf), wemFileOff, loc.file, loc.fileName);
@@ -617,10 +620,12 @@
     const b = bridge();
     if (!b) return;
     const ctx = b.ensureAudioCtx();
-    if (ctx.state === 'suspended') await ctx.resume();
-
     stopPlayback(false);
     const mySession = playSession;
+    if (ctx.state === 'suspended') {
+      await ctx.resume();
+      if (mySession !== playSession) return;
+    }
     setPlayerState('解析中…', false);
 
     let s = null;
@@ -635,6 +640,9 @@
       toast('无法解析该音效的本地音频数据');
       return;
     }
+
+    const durRow = metaFields.querySelector('.meta-row[data-field="duration"] .meta-value');
+    if (durRow) durRow.textContent = fmtSfxTime(s.duration);
 
     const clamped = Math.max(0, Math.min(s.duration, sec));
     const frameRate = s.sampleRate / s.samplesPerFrame;
@@ -829,7 +837,14 @@
       btn.setAttribute('aria-selected', String(activeTab === tab.key));
       btn.className = 'tab-btn' + (activeTab === tab.key ? ' is-active' : '');
       btn.style.setProperty('--tab-color', tab.color);
-      btn.innerHTML = `<span>${tab.name}</span><span class="tab-count">${counts[tab.key] || 0}</span>`;
+      const nameSpan = document.createElement('span');
+      nameSpan.textContent = tab.name;
+      const countSpan = document.createElement('span');
+      countSpan.className = 'tab-count';
+      countSpan.dataset.tabKey = tab.key;
+      countSpan.textContent = String(counts[tab.key] || 0);
+      btn.appendChild(nameSpan);
+      btn.appendChild(countSpan);
       btn.addEventListener('click', () => {
         if (activeTab === tab.key) return;
         activeTab = tab.key;
@@ -861,16 +876,24 @@
     favBtn.textContent = isFav ? '★' : '☆';
     favBtn.addEventListener('click', (e) => {
       e.stopPropagation();
-      if (favorites.has(s.sfxId)) {
-        favorites.delete(s.sfxId);
-        toast(`已取消收藏：${s.name}`);
-      } else {
+      const added = !favorites.has(s.sfxId);
+      if (added) {
         favorites.add(s.sfxId);
         toast(`已收藏：${s.name}`);
+      } else {
+        favorites.delete(s.sfxId);
+        toast(`已取消收藏：${s.name}`);
       }
       saveFavorites();
-      if (activeTab === 'fav') renderFilterPanel();
-      renderList();
+      favBtn.classList.toggle('is-fav', added);
+      favBtn.title = added ? '取消收藏' : '收藏这条音效';
+      favBtn.textContent = added ? '★' : '☆';
+      const favCountEl = tabBar.querySelector('.tab-count[data-tab-key="fav"]');
+      if (favCountEl) favCountEl.textContent = String(favorites.size);
+      if (activeTab === 'fav') {
+        renderFilterPanel();
+        renderList();
+      }
     });
 
     const nameEl = document.createElement('span');
@@ -945,7 +968,7 @@
       { label: '音效名称', value: s.name, mono: false },
       { label: '音效 ID', value: String(s.sfxId), mono: true },
       { label: '分类', value: s.category, mono: false },
-      { label: '时长', value: fmtSfxTime(s.duration), mono: true },
+      { label: '时长', value: fmtSfxTime(s.duration), mono: true, fieldKey: 'duration' },
       { label: '听感简述', value: s.shortDesc || '—', mono: false, multiline: true },
       { label: '关键词', value: s.keywords || '—', mono: false, multiline: true },
       { label: 'WEM ID', value: String(s.wemId), mono: true },
@@ -958,6 +981,7 @@
     for (const f of fields) {
       const row = document.createElement('div');
       row.className = 'meta-row' + (f.multiline ? ' is-multiline' : '');
+      if (f.fieldKey) row.dataset.field = f.fieldKey;
 
       const left = document.createElement('div');
       left.className = 'meta-left';

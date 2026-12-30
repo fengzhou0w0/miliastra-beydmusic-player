@@ -185,6 +185,7 @@
   cloudAudio.referrerPolicy = 'no-referrer';
   if ('preservesPitch' in cloudAudio) cloudAudio.preservesPitch = false;
   let cloudTrackDuration = 0;
+  let oggTrackDuration = 0;
   let currentObjectUrl = '';
   let activeEngine = 'none'; // 'none' | 'ogg' | 'ptadpcm' | 'cloud'
   let giGainNode = null;
@@ -229,6 +230,17 @@
 
   function getSelected() {
     return selectedWemId != null ? (trackByWemId.get(selectedWemId) || null) : null;
+  }
+
+  function getEffectiveDuration(t) {
+    if (!t) return 0;
+    if (activeEngine === 'cloud' && cloudAudio.dataset.wemId === String(t.wemId) && cloudTrackDuration > 0) {
+      return cloudTrackDuration;
+    }
+    if (activeEngine === 'ogg' && oggAudio.dataset.wemId === String(t.wemId) && oggTrackDuration > 0) {
+      return oggTrackDuration;
+    }
+    return t.duration || 0;
   }
 
   function setPlayerState(text, playingFlag) {
@@ -388,6 +400,8 @@
             maps: '',
             rawLoc: loc,
             stream: null,
+            songId: null,
+            cloudOnly: false,
             isDynamic: true
           };
           allTracks.push(t);
@@ -614,6 +628,7 @@
           if (mySession !== playSession) return;
           const oggBytes = window.Ww2Ogg.convertWemToOgg(new Uint8Array(wemBuf));
           revokeOggUrl();
+          oggTrackDuration = 0;
           currentObjectUrl = URL.createObjectURL(new Blob([oggBytes], { type: 'audio/ogg' }));
           oggAudio.dataset.wemId = String(t.wemId);
           oggAudio.src = currentObjectUrl;
@@ -767,9 +782,12 @@
         ${sel.size > 0 ? `<span class="filter-group-count">已选 ${sel.size}</span>` : ''}
       `;
       headBtn.addEventListener('click', () => {
-        if (openFilterGroups.has(def.key)) openFilterGroups.delete(def.key);
+        const collapsed = openFilterGroups.has(def.key);
+        if (collapsed) openFilterGroups.delete(def.key);
         else openFilterGroups.add(def.key);
-        renderFilterPanel();
+        group.classList.toggle('is-collapsed', collapsed);
+        const caret = headBtn.querySelector('.filter-group-caret');
+        if (caret) caret.textContent = collapsed ? '▸' : '▾';
       });
 
       const chips = document.createElement('div');
@@ -836,7 +854,14 @@
       btn.setAttribute('aria-selected', String(activeTab === tab.key));
       btn.className = 'tab-btn' + (activeTab === tab.key ? ' is-active' : '');
       btn.style.setProperty('--tab-color', tab.color);
-      btn.innerHTML = `<span>${tab.name}</span><span class="tab-count">${counts[tab.key] || 0}</span>`;
+      const nameSpan = document.createElement('span');
+      nameSpan.textContent = tab.name;
+      const countSpan = document.createElement('span');
+      countSpan.className = 'tab-count';
+      countSpan.dataset.tabKey = tab.key;
+      countSpan.textContent = String(counts[tab.key] || 0);
+      btn.appendChild(nameSpan);
+      btn.appendChild(countSpan);
       btn.addEventListener('click', () => {
         activeTab = tab.key;
         renderList();
@@ -864,15 +889,23 @@
     favBtn.textContent = isFav ? '★' : '☆';
     favBtn.addEventListener('click', (e) => {
       e.stopPropagation();
-      if (favorites.has(t.wemId)) {
-        favorites.delete(t.wemId);
-        toast(`已取消收藏：${t.name}`);
-      } else {
+      const added = !favorites.has(t.wemId);
+      if (added) {
         favorites.add(t.wemId);
         toast(`已收藏：${t.name}`);
+      } else {
+        favorites.delete(t.wemId);
+        toast(`已取消收藏：${t.name}`);
       }
       saveFavorites();
-      renderList();
+      favBtn.classList.toggle('is-fav', added);
+      favBtn.title = added ? '取消收藏' : '收藏这首音乐';
+      favBtn.textContent = added ? '★' : '☆';
+      const favCountEl = tabBar.querySelector('.tab-count[data-tab-key="fav"]');
+      if (favCountEl) favCountEl.textContent = String(favorites.size);
+      if (activeTab === 'fav') {
+        renderList();
+      }
     });
 
     const subText = t.album || (t.region !== '其他地区' ? t.region : '');
@@ -960,7 +993,7 @@
 
     const isCloud = isCloudMode();
     const pkgFile = t.cloudOnly ? '仅云端（无本地音频）' : (t.rawLoc ? t.rawLoc.fileName : (dirLoaded ? '未匹配' : '未关联游戏目录'));
-    const effDur = (isCloud && t.wemId === selectedWemId && cloudTrackDuration > 0) ? cloudTrackDuration : t.duration;
+    const effDur = getEffectiveDuration(t);
     const fields = [
       { label: '曲目名称', value: t.name, mono: false },
       { label: 'WEM ID', value: t.cloudOnly ? '仅云端' : String(t.wemId), mono: !t.cloudOnly },
@@ -1085,7 +1118,8 @@
   searchInput.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && filteredOrder.length > 0) {
       e.preventDefault();
-      selectAndPlay(filteredOrder[0], isCloudMode() ? true : dirLoaded);
+      const target = trackByWemId.get(filteredOrder[0]);
+      selectAndPlay(filteredOrder[0], target ? (isCloudMode() ? Boolean(target.songId) : Boolean(target.rawLoc)) : false);
     }
   });
 
@@ -1122,28 +1156,32 @@
 
   prevBtn.addEventListener('click', () => {
     if (filteredOrder.length === 0) return;
-    const canPlay = isCloudMode() ? true : dirLoaded;
+    let nextId;
     if (LOOP_MODES[loopModeIdx] === 'shuffle') {
-      const nextId = pickShuffleNextId();
-      if (nextId != null) selectAndPlay(nextId, canPlay);
-      return;
+      nextId = pickShuffleNextId();
+      if (nextId == null) return;
+    } else {
+      const idx = filteredOrder.indexOf(selectedWemId);
+      const prevIdx = idx <= 0 ? filteredOrder.length - 1 : idx - 1;
+      nextId = filteredOrder[prevIdx];
     }
-    const idx = filteredOrder.indexOf(selectedWemId);
-    const prevIdx = idx <= 0 ? filteredOrder.length - 1 : idx - 1;
-    selectAndPlay(filteredOrder[prevIdx], canPlay);
+    const target = trackByWemId.get(nextId);
+    selectAndPlay(nextId, target ? (isCloudMode() ? Boolean(target.songId) : Boolean(target.rawLoc)) : false);
   });
 
   nextBtn.addEventListener('click', () => {
     if (filteredOrder.length === 0) return;
-    const canPlay = isCloudMode() ? true : dirLoaded;
+    let nextId;
     if (LOOP_MODES[loopModeIdx] === 'shuffle') {
-      const nextId = pickShuffleNextId();
-      if (nextId != null) selectAndPlay(nextId, canPlay);
-      return;
+      nextId = pickShuffleNextId();
+      if (nextId == null) return;
+    } else {
+      const idx = filteredOrder.indexOf(selectedWemId);
+      const nextIdx = (idx + 1) % filteredOrder.length;
+      nextId = filteredOrder[nextIdx];
     }
-    const idx = filteredOrder.indexOf(selectedWemId);
-    const nextIdx = (idx + 1) % filteredOrder.length;
-    selectAndPlay(filteredOrder[nextIdx], canPlay);
+    const target = trackByWemId.get(nextId);
+    selectAndPlay(nextId, target ? (isCloudMode() ? Boolean(target.songId) : Boolean(target.rawLoc)) : false);
   });
 
   loopBtn.addEventListener('click', () => {
@@ -1179,13 +1217,13 @@
     isSeeking = true;
     const t = getSelected();
     if (!t) return;
-    curTimeEl.textContent = fmtTime((Number(seekBar.value) / 1000) * t.duration);
+    curTimeEl.textContent = fmtTime((Number(seekBar.value) / 1000) * getEffectiveDuration(t));
   });
   seekBar.addEventListener('change', () => {
     isSeeking = false;
     const t = getSelected();
     if (!t || (isCloudMode() ? !t.songId : !t.rawLoc)) return;
-    const dur = (isCloudMode() && cloudTrackDuration > 0) ? cloudTrackDuration : t.duration;
+    const dur = getEffectiveDuration(t);
     const target = (Number(seekBar.value) / 1000) * dur;
     if (isPlaying) {
       startFromSec(target);
@@ -1202,17 +1240,19 @@
   // Ogg <audio> 事件
   oggAudio.addEventListener('loadedmetadata', () => {
     if (activeEngine !== 'ogg') return;
+    const t = getSelected();
+    if (!t || oggAudio.dataset.wemId !== String(t.wemId)) return;
     if (Number.isFinite(oggAudio.duration) && oggAudio.duration > 0) {
-      const t = getSelected();
-      if (t) t.duration = oggAudio.duration;
-      durTimeEl.textContent = fmtTime(oggAudio.duration);
+      oggTrackDuration = oggAudio.duration;
+      durTimeEl.textContent = fmtTime(oggTrackDuration);
     }
   });
   oggAudio.addEventListener('timeupdate', () => {
     if (activeEngine !== 'ogg' || isSeeking) return;
-    const cur = oggAudio.currentTime || 0;
     const t = getSelected();
-    const dur = (Number.isFinite(oggAudio.duration) && oggAudio.duration > 0) ? oggAudio.duration : (t ? t.duration : 0);
+    if (!t || oggAudio.dataset.wemId !== String(t.wemId)) return;
+    const cur = oggAudio.currentTime || 0;
+    const dur = getEffectiveDuration(t);
     curTimeEl.textContent = fmtTime(cur);
     if (dur > 0) seekBar.value = String(Math.round((cur / dur) * 1000));
   });
@@ -1228,7 +1268,9 @@
     if (activeEngine === 'ogg') handleTrackEnded();
   });
   oggAudio.addEventListener('error', () => {
-    if (activeEngine !== 'ogg' || !isPlaying) return;
+    if (activeEngine !== 'ogg') return;
+    const t = getSelected();
+    if (!t || oggAudio.dataset.wemId !== String(t.wemId)) return;
     isPlaying = false;
     isPaused = false;
     updatePlayBtnState();
@@ -1239,6 +1281,8 @@
   // 云端 <audio> 事件
   cloudAudio.addEventListener('loadedmetadata', () => {
     if (activeEngine !== 'cloud') return;
+    const t = getSelected();
+    if (!t || cloudAudio.dataset.wemId !== String(t.wemId)) return;
     if (Number.isFinite(cloudAudio.duration) && cloudAudio.duration > 0) {
       cloudTrackDuration = cloudAudio.duration;
       durTimeEl.textContent = fmtTime(cloudTrackDuration);
@@ -1246,9 +1290,10 @@
   });
   cloudAudio.addEventListener('timeupdate', () => {
     if (activeEngine !== 'cloud' || isSeeking) return;
-    const cur = cloudAudio.currentTime || 0;
     const t = getSelected();
-    const dur = cloudTrackDuration || (t ? t.duration : 0);
+    if (!t || cloudAudio.dataset.wemId !== String(t.wemId)) return;
+    const cur = cloudAudio.currentTime || 0;
+    const dur = getEffectiveDuration(t);
     curTimeEl.textContent = fmtTime(cur);
     if (dur > 0) seekBar.value = String(Math.round((cur / dur) * 1000));
   });
@@ -1267,7 +1312,9 @@
     if (activeEngine === 'cloud') handleTrackEnded();
   });
   cloudAudio.addEventListener('error', () => {
-    if (activeEngine !== 'cloud' || !isPlaying) return;
+    if (activeEngine !== 'cloud') return;
+    const t = getSelected();
+    if (!t || cloudAudio.dataset.wemId !== String(t.wemId)) return;
     isPlaying = false;
     isPaused = false;
     updatePlayBtnState();
@@ -1289,9 +1336,12 @@
     onDirReset: () => {
       stopPlayback(true);
       revokeOggUrl();
+      oggTrackDuration = 0;
+      oggAudio.dataset.wemId = '';
       oggAudio.removeAttribute('src');
       activeEngine = 'none';
       clearLocalStreams();
+      ensureValidSelection();
       renderFilterPanel();
       renderList();
       renderMeta();
@@ -1300,16 +1350,19 @@
     onPlayModeChanged: (mode) => {
       stopPlayback(true);
       cloudTrackDuration = 0;
+      oggTrackDuration = 0;
+      oggAudio.dataset.wemId = '';
       cloudAudio.dataset.wemId = '';
-      if (mode === 'cloud' && (activeTab === '未归类' || activeTab === '无专辑' || activeTab === '重复音频')) activeTab = 'all';
-      if (mode === 'cloud') selectedFilters.codecLabel.clear();
+      if (mode === 'cloud') {
+        selectedFilters.codecLabel.clear();
+      }
+      const pool = getVisiblePool();
+      if (activeTab !== 'all' && activeTab !== 'fav' && !pool.some(t => t.category === activeTab)) {
+        activeTab = 'all';
+      }
       ensureValidSelection();
       renderFilterPanel();
       renderList();
-      if (activeTab !== 'all' && activeTab !== 'fav' && !getVisiblePool().some(t => t.category === activeTab)) {
-        activeTab = 'all';
-        renderList();
-      }
       renderMeta();
       setPlayerState(mode === 'cloud' ? '云端就绪' : (dirLoaded ? '已就绪' : '未关联目录'), false);
     },

@@ -1680,27 +1680,6 @@ button:disabled {
   border-color: transparent;
 }
 
-.transport-group {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  justify-self: center;
-}
-
-.btn-transport {
-  width: 46px;
-  height: 46px;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  font-size: 19px;
-  line-height: 1;
-  color: var(--text-main);
-  background: rgba(15, 20, 30, 0.55);
-  border: 1.5px solid #e6c36e;
-  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.25);
-}
-
 @container (max-width: 400px) {
   .player-footer {
     grid-template-columns: 1fr 1fr;
@@ -1737,10 +1716,6 @@ button:disabled {
   color: #fff3cf;
   border-color: #f3d689;
   background: rgba(230, 195, 110, 0.22);
-}
-
-.btn-play-main {
-  /* 与左右按钮保持完全一致的尺寸与样式 */
 }
 
 .footer-right {
@@ -2526,22 +2501,7 @@ body.is-cloud-mode .sidebar-item.is-active {
     min-height: 100vh;
   }
   .workspace,
-  .genshin-workspace .tab-row {
-  align-items: flex-start;
-}
-
-.genshin-workspace .tab-bar {
-  flex-wrap: wrap;
-  overflow-x: visible;
-  gap: 4px 5px;
-}
-
-.genshin-workspace .tab-btn {
-  padding: 4px 8px;
-  font-size: 12px;
-}
-
-.sfx-workspace {
+  .sfx-workspace {
     grid-template-columns: 1fr;
   }
   .track-list-scroll {

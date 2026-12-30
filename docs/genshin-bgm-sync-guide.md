@@ -22,7 +22,7 @@
 | 本体 SoundBank | `Banks0.pck` ～ `Banks31.pck`、`Minimum.pck` |
 | 千星音乐包（高置信锚点） | `BeyondUGC/BeydMusic0.pck` ～ `BeydMusic7.pck`（全部 `0x8311`） |
 | 千音雅集音乐包 | `MusicGame/MusicGame0.pck` ～ `MusicGame12.pck`（全部 `0x8311`） |
-| 便携音频工具 | `D:\Software Green\chromaprint\fpcalc.exe`、`D:\Software Green\ffmpeg\bin\ffmpeg.exe` |
+| 便携音频工具 | `fpcalc`（Chromaprint）、`ffmpeg`（加入系统 `PATH` 或通过环境变量指定路径） |
 | 运行时 | Node.js（用于调用 `ww2ogg.js`、解码 PTADPCM、解析 `.pck` / `HIRC`、计算滑动 BER） |
 
 ---
@@ -45,7 +45,7 @@
 
 ---
 
-## 五阶段确定性补齐流水线
+## 七阶段确定性补齐流水线
 
 按优先级从高到低依次执行（高优先级已确认的字段不被低优先级覆盖）：
 

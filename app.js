@@ -1,7 +1,6 @@
 (() => {
   'use strict';
 
-  const BEYOND_UGC_REL = 'YuanShen_Data/StreamingAssets/AudioAssets/BeyondUGC/';
   const STORAGE_FAV_KEY = 'beydmusic_favorites_v1';
   const STORAGE_VOL_KEY = 'beydmusic_volume_v1';
   const STORAGE_LOOP_KEY = 'beydmusic_loop_v1';
@@ -132,45 +131,52 @@
   }
 
   async function saveDirHandle(handle) {
+    let db = null;
     try {
-      const db = await openHandleDb();
+      db = await openHandleDb();
       await new Promise((resolve, reject) => {
         const tx = db.transaction(IDB_STORE, 'readwrite');
         tx.objectStore(IDB_STORE).put(handle, IDB_DIR_KEY);
         tx.oncomplete = resolve;
         tx.onerror = () => reject(tx.error);
       });
-      db.close();
-    } catch (_) {}
+    } catch (_) {
+    } finally {
+      if (db) db.close();
+    }
   }
 
   async function loadDirHandle() {
+    let db = null;
     try {
-      const db = await openHandleDb();
-      const handle = await new Promise((resolve, reject) => {
+      db = await openHandleDb();
+      return await new Promise((resolve, reject) => {
         const tx = db.transaction(IDB_STORE, 'readonly');
         const req = tx.objectStore(IDB_STORE).get(IDB_DIR_KEY);
         req.onsuccess = () => resolve(req.result || null);
         req.onerror = () => reject(req.error);
       });
-      db.close();
-      return handle;
     } catch (_) {
       return null;
+    } finally {
+      if (db) db.close();
     }
   }
 
   async function clearDirHandle() {
+    let db = null;
     try {
-      const db = await openHandleDb();
+      db = await openHandleDb();
       await new Promise((resolve, reject) => {
         const tx = db.transaction(IDB_STORE, 'readwrite');
         tx.objectStore(IDB_STORE).delete(IDB_DIR_KEY);
         tx.oncomplete = resolve;
         tx.onerror = () => reject(tx.error);
       });
-      db.close();
-    } catch (_) {}
+    } catch (_) {
+    } finally {
+      if (db) db.close();
+    }
   }
 
   // 状态
@@ -240,6 +246,8 @@
   cloudAudio.referrerPolicy = 'no-referrer';
   if ('preservesPitch' in cloudAudio) cloudAudio.preservesPitch = false;
   let cloudTrackDuration = 0;
+  let pendingCloudSeekSec = null;
+  let indexToken = 0;
   let playbackRate = 1.0;
   const SPEED_PRESETS = [0.5, 1.0, 1.5, 2.0];
 
@@ -295,14 +303,6 @@
     const s = Math.floor(sec);
     const m = Math.floor(s / 60);
     return `${String(m).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
-  }
-
-  function fmtDurationCn(sec) {
-    if (!Number.isFinite(sec) || sec <= 0) return '—';
-    const s = Math.round(sec);
-    const m = Math.floor(s / 60);
-    const r = s % 60;
-    return m > 0 ? `${m} 分 ${r} 秒` : `${r} 秒`;
   }
 
   function shortEventCode(ev) {
@@ -713,6 +713,7 @@
   }
 
   async function indexFromRootHandle(rootHandle, persist) {
+    const myIndexToken = ++indexToken;
     if (playMode === 'local') {
       dirStatus.textContent = '正在读取…';
       dirStatus.classList.remove('is-ready');
@@ -720,6 +721,7 @@
 
     const ugcDir = await resolveBeyondUgcDir(rootHandle);
     const audioDir = await resolveAudioAssetsDir(rootHandle);
+    if (myIndexToken !== indexToken) return false;
     if (!ugcDir && !audioDir) {
       if (playMode === 'local') dirStatus.textContent = '目录不匹配';
       showToast('未找到 AudioAssets 或 BeyondUGC 目录下的音频包');
@@ -733,6 +735,7 @@
           pckFiles.push(await handle.getFile());
         }
       }
+      if (myIndexToken !== indexToken) return false;
       pckFiles.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
     }
 
@@ -747,22 +750,26 @@
     let totalMatched = 0;
     for (const f of pckFiles) {
       totalMatched += await parsePckFile(f);
+      if (myIndexToken !== indexToken) return false;
     }
 
     let sfxMatched = 0;
     if (ugcDir && window.BeydSfxApp && window.BeydSfxApp.onUgcDirReady) {
       sfxMatched = await window.BeydSfxApp.onUgcDirReady(ugcDir);
+      if (myIndexToken !== indexToken) return false;
     }
 
     let giMatched = 0;
     if (audioDir && window.GenshinBgmApp && window.GenshinBgmApp.onAudioAssetsDirReady) {
       giMatched = await window.GenshinBgmApp.onAudioAssetsDirReady(audioDir);
+      if (myIndexToken !== indexToken) return false;
     }
 
     dirLoaded = true;
     savedHandle = rootHandle;
     if (persist) {
       await saveDirHandle(rootHandle);
+      if (myIndexToken !== indexToken) return false;
     }
 
     if (playMode === 'local') {
@@ -842,6 +849,7 @@
 
   function stopPlayback(resetPos) {
     playSession++;
+    pendingCloudSeekSec = null;
     if (schedulerTimer) {
       clearTimeout(schedulerTimer);
       schedulerTimer = null;
@@ -1004,14 +1012,13 @@
 
     if (targetSec > 0) {
       if (!sameSrc && cloudAudio.readyState < 1) {
-        const onMeta = () => {
-          if (mySession !== playSession || playMode !== 'cloud') return;
-          try { cloudAudio.currentTime = targetSec; } catch (_) {}
-        };
-        cloudAudio.addEventListener('loadedmetadata', onMeta, { once: true });
+        pendingCloudSeekSec = targetSec;
       } else {
+        pendingCloudSeekSec = null;
         try { cloudAudio.currentTime = targetSec; } catch (_) {}
       }
+    } else {
+      pendingCloudSeekSec = null;
     }
 
     try {
@@ -1052,9 +1059,13 @@
     }
 
     const ctx = ensureAudioCtx();
-    if (ctx.state === 'suspended') await ctx.resume();
-
     stopPlayback(false);
+    const mySession = playSession;
+    if (ctx.state === 'suspended') {
+      await ctx.resume();
+      if (mySession !== playSession || playMode !== 'local') return;
+    }
+
     const s = t.stream;
     const clamped = Math.max(0, Math.min(s.duration, sec));
     const frameRate = s.sampleRate / s.samplesPerFrame;
@@ -1068,7 +1079,7 @@
     updatePlayBtnState();
     seekBar.disabled = false;
     setPlayerState('播放中', true);
-    scheduleNextChunk(playSession);
+    scheduleNextChunk(mySession);
   }
 
   function getTrackFilterValues(t, def) {
@@ -1359,7 +1370,7 @@
       { label: '歌曲名称', value: t.name, mono: false },
       { label: '曲库 ID', value: t.bgmId != null ? String(t.bgmId) : '—', mono: true },
       { label: '分类', value: t.category, mono: false },
-      { label: '时长', value: fmtTime(effDur), mono: true },
+      { label: '时长', value: fmtTime(effDur), mono: true, fieldKey: 'duration' },
       { label: '排序号', value: t.order < 90000 ? `#${t.order}` : '—', mono: true },
       { label: '专辑', value: t.album || '—', mono: false },
       { label: '作曲', value: t.composer || '—', mono: false },
@@ -1372,6 +1383,7 @@
     for (const f of fields) {
       const row = document.createElement('div');
       row.className = 'meta-row';
+      if (f.fieldKey) row.dataset.field = f.fieldKey;
 
       const left = document.createElement('div');
       left.className = 'meta-left';
@@ -1696,17 +1708,20 @@
   // 云端 <audio> 事件同步
   function syncCloudDuration() {
     if (playMode !== 'cloud') return;
+    const t = getSelectedTrack();
+    if (!t || cloudAudio.dataset.wemId !== String(t.wemId)) return;
+    if (pendingCloudSeekSec != null && cloudAudio.readyState >= 1) {
+      const seekTo = pendingCloudSeekSec;
+      pendingCloudSeekSec = null;
+      try { cloudAudio.currentTime = seekTo; } catch (_) {}
+    }
     if (Number.isFinite(cloudAudio.duration) && cloudAudio.duration > 0) {
       cloudTrackDuration = cloudAudio.duration;
       durTimeEl.textContent = fmtTime(cloudTrackDuration);
-      const t = getSelectedTrack();
-      if (t) {
-        const durRow = Array.from(metaFields.querySelectorAll('.meta-row'))
-          .find(r => r.querySelector('.meta-label')?.textContent === '时长');
-        if (durRow) {
-          const valEl = durRow.querySelector('.meta-value');
-          if (valEl) valEl.textContent = fmtTime(cloudTrackDuration);
-        }
+      const durRow = metaFields.querySelector('.meta-row[data-field="duration"]');
+      if (durRow) {
+        const valEl = durRow.querySelector('.meta-value');
+        if (valEl) valEl.textContent = fmtTime(cloudTrackDuration);
       }
     }
   }
@@ -1714,8 +1729,10 @@
   cloudAudio.addEventListener('durationchange', syncCloudDuration);
   cloudAudio.addEventListener('timeupdate', () => {
     if (playMode !== 'cloud' || isSeeking) return;
+    const t = getSelectedTrack();
+    if (!t || cloudAudio.dataset.wemId !== String(t.wemId)) return;
     const cur = cloudAudio.currentTime || 0;
-    const dur = cloudTrackDuration || getEffectiveDuration(getSelectedTrack());
+    const dur = cloudTrackDuration || getEffectiveDuration(t);
     curTimeEl.textContent = fmtTime(cur);
     if (dur > 0) seekBar.value = String(Math.round((cur / dur) * 1000));
   });

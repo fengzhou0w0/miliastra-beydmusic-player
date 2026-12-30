@@ -34,8 +34,12 @@
   }
 
   function mapType1Quantvals(entries, dimensions) {
+    if (!Number.isInteger(entries) || entries <= 0 || !Number.isInteger(dimensions) || dimensions <= 0) {
+      throw new Error('Invalid codebook lookup1 entries/dimensions');
+    }
     let vals = Math.floor(Math.pow(entries, 1.0 / dimensions));
-    while (true) {
+    if (vals < 1) vals = 1;
+    for (let iter = 0; iter < 64; iter++) {
       let acc = 1;
       let acc1 = 1;
       for (let i = 0; i < dimensions; i++) {
@@ -45,7 +49,9 @@
       if (acc <= entries && acc1 > entries) return vals;
       if (acc > entries) vals--;
       else vals++;
+      if (vals < 1) return 1;
     }
+    throw new Error('Failed to compute lookup1 quantvals');
   }
 
   function getCodebooks() {
@@ -79,8 +85,12 @@
       this.totalBits = 0;
     }
     read(n) {
+      if (n <= 0) return 0;
       let val = 0;
       for (let i = 0; i < n; i++) {
+        if (this.bytePos >= this.bytes.length) {
+          throw new Error('Unexpected EOF in WEM bitstream');
+        }
         const bit = (this.bytes[this.bytePos] >>> this.bitPos) & 1;
         val |= (bit << i);
         this.bitPos++;
@@ -124,7 +134,7 @@
         }
       }
     }
-    writeBytes(arr, offset = 0, len = arr.length) {
+    writeBytes(arr, offset = 0, len = arr.length - offset) {
       if (this.bitPos === 0 && typeof arr.subarray === 'function') {
         this.ensure(len);
         this.buf.set(arr.subarray(offset, offset + len), this.bytePos);
@@ -335,11 +345,17 @@
     }
 
     if (fmtOff < 0 || dataOff < 0) throw new Error('Missing fmt or data chunk');
+    if (fmtSize < 12 || fmtOff + 12 > bytes.length || dataOff + dataSize > bytes.length) {
+      throw new Error('Truncated fmt or data chunk');
+    }
     const codec = dv.getUint16(fmtOff, true);
     if (codec !== 0xffff) throw new Error('Not Wwise Vorbis (0xFFFF): 0x' + codec.toString(16));
     const channels = dv.getUint16(fmtOff + 2, true);
     const sampleRate = dv.getUint32(fmtOff + 4, true);
     const avgBps = dv.getUint32(fmtOff + 8, true);
+    if (channels < 1 || channels > 8 || sampleRate < 1000 || sampleRate > 192000) {
+      throw new Error('Invalid Wwise Vorbis audio parameters');
+    }
 
     if (vorbOff < 0 && fmtSize === 0x42) {
       vorbOff = fmtOff + 0x18;
@@ -347,8 +363,12 @@
       throw new Error('Unsupported Wwise Vorbis fmt size: ' + fmtSize);
     }
 
-    const sampleCount = dv.getUint32(vorbOff, true);
     const noGranule = (vorbSize === -1 || vorbSize === 0x2a);
+    const minVorbLen = noGranule ? 0x2a : 0x2c;
+    if (vorbOff + minVorbLen > bytes.length) {
+      throw new Error('Truncated vorb chunk');
+    }
+    const sampleCount = dv.getUint32(vorbOff, true);
     let modPackets = false;
     let setupPktOff = 0, firstAudioOff = 0, bs0 = 0, bs1 = 0;
 
@@ -365,8 +385,14 @@
       setupPktOff = dv.getUint32(vorbOff + 0x18, true);
       firstAudioOff = dv.getUint32(vorbOff + 0x1c, true);
       const uidPos = (vorbSize === 0x32 || vorbSize === 0x34) ? (vorbOff + 0x2c) : (vorbOff + 0x24);
+      if (uidPos + 6 > bytes.length) {
+        throw new Error('Truncated vorb blocksize header');
+      }
       bs0 = bytes[uidPos + 4];
       bs1 = bytes[uidPos + 5];
+    }
+    if (dataOff + setupPktOff + (noGranule ? 2 : 6) > bytes.length || dataOff + firstAudioOff > bytes.length) {
+      throw new Error('Invalid WEM packet offsets');
     }
 
     const ogg = new OggWriter(1);

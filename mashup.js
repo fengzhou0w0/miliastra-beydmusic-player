@@ -139,10 +139,19 @@
     return (t.stream ? t.stream.duration : t.duration) || 0;
   }
 
+  function resolveSegBounds(seg, maxDur) {
+    if (!(maxDur > 0)) return { start: 0, end: 0 };
+    const rawStart = Number(seg.startSec);
+    const start = Math.max(0, Math.min(maxDur, Number.isFinite(rawStart) ? rawStart : 0));
+    const rawEnd = Number(seg.endSec);
+    const hasEnd = seg.endSec !== '' && seg.endSec != null && Number.isFinite(rawEnd);
+    const end = Math.max(Math.min(maxDur, start + 0.05), Math.min(maxDur, hasEnd ? rawEnd : maxDur));
+    return { start, end };
+  }
+
   function getSegPlayDur(seg) {
     const maxDur = getTrackMaxDur(seg.wemId);
-    const start = Math.max(0, Math.min(maxDur || 99999, Number(seg.startSec) || 0));
-    const end = Math.max(start, Math.min(maxDur || 99999, Number(seg.endSec) || maxDur));
+    const { start, end } = resolveSegBounds(seg, maxDur);
     const speed = Math.max(0.5, Math.min(2.0, Number(seg.speed) || 1));
     return Math.max(0, (end - start) / speed);
   }
@@ -303,14 +312,19 @@
       if (i === 0) targetSr = t.stream.sampleRate;
 
       const sDur = t.stream.duration;
-      const st = Math.max(0, Math.min(sDur, Number(seg.startSec) || 0));
-      const ed = Math.max(st + 0.05, Math.min(sDur, Number(seg.endSec) || sDur));
+      const { start: st, end: ed } = resolveSegBounds(seg, sDur);
       const plan = computeSegmentPlan(t, st, ed, seg.speed, targetSr);
       plans.push({ seg, track: t, st, ed, outLen: plan.outLen });
       totalSamples += plan.outLen;
     }
 
     if (totalSamples <= 0 || token !== buildToken) return null;
+
+    // 限制单次拼好歌合并缓冲的峰值采样数（48kHz 双声道约 15 分钟 ≈ 345MB）
+    const MAX_MERGED_SAMPLES = 48000 * 60 * 15;
+    if (totalSamples > MAX_MERGED_SAMPLES) {
+      throw new Error('拼好歌总时长过长（上限 15 分钟），请拆分或缩短片段后重试');
+    }
 
     // 预分配单一 AudioBuffer，逐段解码写入后立即丢弃临时 PCM 数组
     const merged = ctx.createBuffer(2, totalSamples, targetSr);
@@ -1050,16 +1064,25 @@
     if (m) deleteMashupById(m.id);
   });
 
+  let nameInputTimer = null;
   mashupNameInput.addEventListener('input', () => {
     const m = getActiveMashup();
     if (!m) return;
     m.name = mashupNameInput.value;
     mashupPickerLabel.textContent = m.name || '未命名拼好歌';
-    saveMashups();
-    renderPickerMenu();
+    if (nameInputTimer) clearTimeout(nameInputTimer);
+    nameInputTimer = setTimeout(() => {
+      nameInputTimer = null;
+      saveMashups();
+      renderPickerMenu();
+    }, 180);
   });
 
   mashupNameInput.addEventListener('change', () => {
+    if (nameInputTimer) {
+      clearTimeout(nameInputTimer);
+      nameInputTimer = null;
+    }
     const m = getActiveMashup();
     if (!m) return;
     if (!m.name.trim()) {
